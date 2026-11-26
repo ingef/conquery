@@ -121,18 +121,4 @@ public class ConqueryAuthorizationRealm extends AuthorizingRealm {
 		}
 
 	}
-
-	// The AuthorizationInfo only holds object permissions; roles and string permissions are unsupported above.
-	@Override
-	protected Collection<Permission> getPermissions(AuthorizationInfo info) {
-		// The AuthorizationInfo must be a ConqueryAuthorizationInfo and should only hold ObjectPermissions
-		Collection<Permission> perms = info.getObjectPermissions();
-
-		if (perms.isEmpty()) {
-			return Collections.emptySet();
-		} else {
-			return perms;
-		}
-	}
-
 }
