@@ -31,7 +31,7 @@ class ResolvedTableExportFilterConverterTest {
 
 	@Test
 	void shouldApplySubtractionToIndividualRows() {
-		var filter = new BuiltInFilters.AggregationRange("sum",
+		final BuiltInFilters.AggregationRange filter = new BuiltInFilters.AggregationRange("sum",
 				new SumAggregation(VALUE, Optional.of(SUBTRACT), List.of()), RANGE);
 
 		String sql = DSL.using(SQLDialect.DEFAULT).renderInlined(
@@ -43,7 +43,7 @@ class ResolvedTableExportFilterConverterTest {
 
 	@Test
 	void shouldTreatCountAsOneForEachExportedRow() {
-		var filter = new BuiltInFilters.AggregationRange("count",
+		final BuiltInFilters.AggregationRange filter = new BuiltInFilters.AggregationRange("count",
 				new CountAggregation(VALUE, List.of()), RANGE);
 
 		String sql = DSL.using(SQLDialect.DEFAULT).renderInlined(

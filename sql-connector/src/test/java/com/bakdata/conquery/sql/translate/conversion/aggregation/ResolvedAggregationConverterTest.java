@@ -171,7 +171,7 @@ class ResolvedAggregationConverterTest {
 				MajorTypeId.DECIMAL, Double.class,
 				MajorTypeId.MONEY, java.math.BigDecimal.class
 		);
-		for (var entry : types.entrySet()) {
+		for (final Map.Entry<MajorTypeId, Class<?>> entry : types.entrySet()) {
 			ResolvedColumn amount = column("amount", entry.getKey());
 			ResolvedColumn discount = column("discount", entry.getKey());
 			for (List<ResolvedColumn> distinctBy : List.of(List.<ResolvedColumn>of(), List.of(PERSON))) {

@@ -8,13 +8,14 @@ import java.util.List;
 
 import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
+import org.jooq.Field;
 import org.junit.jupiter.api.Test;
 
 class QualifyingUtilTest {
 
 	@Test
 	void shouldQualifyFieldsWithoutChangingTheirType() {
-		var qualified = QualifyingUtil.qualify(field(name("result"), Integer.class), "query_step");
+		final Field<Integer> qualified = QualifyingUtil.qualify(field(name("result"), Integer.class), "query_step");
 
 		assertEquals(name("query_step", "result"), qualified.getQualifiedName());
 		assertEquals(Integer.class, qualified.getType());

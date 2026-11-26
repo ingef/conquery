@@ -23,6 +23,7 @@ import com.bakdata.conquery.models.datasets.SecondaryIdDescription;
 import com.bakdata.conquery.models.identifiable.ids.specific.SecondaryIdDescriptionId;
 import com.bakdata.conquery.models.query.resultinfo.ResultInfo;
 import com.bakdata.conquery.models.types.ResultType;
+import com.bakdata.conquery.sql.conversion.model.SqlQuery;
 import com.bakdata.conquery.sql.model.ResolvedQuery;
 import com.bakdata.conquery.sql.model.node.AllEntitiesNode;
 import com.bakdata.conquery.sql.model.schema.EntitySchema;
@@ -50,7 +51,7 @@ class SqlExtractionQueryTest {
 				mock(ResolvedQueryMapper.class)
 		);
 
-		var adapted = adapter.translate(query, new HanaTranslatorDialect(), List.of());
+		final SqlQuery adapted = adapter.translate(query, new HanaTranslatorDialect(), List.of());
 
 		assertEquals("select entity_id from entities", adapted.getSql());
 		assertEquals(List.of(), adapted.getResultInfos());
@@ -98,7 +99,7 @@ class SqlExtractionQueryTest {
 				mapper
 		);
 
-		var adapted = adapter.translate(query, new HanaTranslatorDialect());
+		final SqlQuery adapted = adapter.translate(query, new HanaTranslatorDialect());
 
 		assertEquals(resultInfos, adapted.getResultInfos());
 		verify(query, times(1)).getResultInfos();
@@ -126,7 +127,7 @@ class SqlExtractionQueryTest {
 				mapper
 		);
 
-		var adapted = adapter.translate(query, new HanaTranslatorDialect());
+		final SqlQuery adapted = adapter.translate(query, new HanaTranslatorDialect());
 
 		assertEquals(resultInfos, adapted.getResultInfos());
 		verify(query, times(1)).getResultInfos();

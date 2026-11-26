@@ -15,6 +15,7 @@ import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
+import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 
@@ -241,7 +242,7 @@ public class FileSystemNewsService implements NewsService {
 	}
 
 	private <T> void validate(T value) {
-		var violations = validator.validate(value);
+		final Set<ConstraintViolation<T>> violations = validator.validate(value);
 
 		if (!violations.isEmpty()) {
 			throw new ConstraintViolationException(violations);

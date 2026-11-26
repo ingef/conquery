@@ -20,15 +20,22 @@ import com.bakdata.conquery.sql.model.range.SubstringRange;
 import com.bakdata.conquery.sql.model.schema.DateColumns;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.SqlTable;
+import com.bakdata.conquery.sql.translate.conversion.select.SelectConversionContext.ConceptColumnSource;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.dialect.hana.HanaTranslatorDialect;
+import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
+import com.bakdata.conquery.sql.translate.query.concept.ConceptSqlSelects;
+import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
+import org.jooq.Condition;
 import org.jooq.Field;
+import org.jooq.Record;
 import org.jooq.SQLDialect;
+import org.jooq.Table;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.Test;
 
@@ -44,8 +51,8 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldProjectExistsForConnectorAndConceptConversions() {
-		var connector = converter.convert(new BuiltInSelects.Exists("exists"), context());
-		var concept = converter.conceptSelect(new BuiltInSelects.Exists("exists"), context());
+		final ConnectorSqlSelects connector = converter.convert(new BuiltInSelects.Exists("exists"), context());
+		final ConceptSqlSelects concept = converter.conceptSelect(new BuiltInSelects.Exists("exists"), context());
 
 		assertEquals("1 as \"value\"", render(connector.getFinalSelects().getFirst().toFields().getFirst()));
 		assertEquals("1 as \"value\"", render(concept.getFinalSelects().getFirst().toFields().getFirst()));
@@ -58,21 +65,21 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldSelfUnionOneConceptValueColumn() {
-		var result = converter.conceptSelect(new BuiltInSelects.ConceptValues("value", List.of(VALUE)), context());
-		var union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
+		final ConceptSqlSelects result = converter.conceptSelect(new BuiltInSelects.ConceptValues("value", List.of(VALUE)), context());
+		final QueryStep union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
 		assertEquals(1, union.getUnion().size());
 		assertFalse(union.isUnionAll());
 	}
 
 	@Test
 	void shouldUsePreparedConceptIdExpressionForConnectorPreprocessing() {
-		var source = new SelectConversionContext.ConceptColumnSource(
+		final ConceptColumnSource source = new ConceptColumnSource(
 				"events",
 				DSL.table(DSL.name("events")),
 				DSL.coalesce(DSL.field(DSL.name("concept_ids", "resolved_id"), Integer.class), DSL.inline(0)),
 				List.of()
 		);
-		var result = converter.convert(
+		final ConnectorSqlSelects result = converter.convert(
 				new BuiltInSelects.ConceptValues("value", List.of(VALUE)),
 				context(List.of(source))
 		);
@@ -83,23 +90,23 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldUsePreparedConceptIdJoinForUnconvertedConceptConnector() {
-		var events = DSL.table(DSL.name("events"));
-		var mapping = DSL.table(DSL.name("concept_ids"));
-		var sourceTable = events.leftJoin(mapping).on(
+		final Table<Record> events = DSL.table(DSL.name("events"));
+		final Table<Record> mapping = DSL.table(DSL.name("concept_ids"));
+		final Table<Record> sourceTable = events.leftJoin(mapping).on(
 				DSL.field(DSL.name("events", "value")).eq(DSL.field(DSL.name("concept_ids", "value")))
 		);
-		var rawValuePresent = DSL.field(DSL.name("events", "value")).isNotNull();
-		var source = new SelectConversionContext.ConceptColumnSource(
+		final Condition rawValuePresent = DSL.field(DSL.name("events", "value")).isNotNull();
+		final ConceptColumnSource source = new ConceptColumnSource(
 				"events",
 				sourceTable,
 				DSL.coalesce(DSL.field(DSL.name("concept_ids", "resolved_id"), Integer.class), DSL.inline(0)),
 				List.of(rawValuePresent)
 		);
-		var result = converter.conceptSelect(
+		final ConceptSqlSelects result = converter.conceptSelect(
 				new BuiltInSelects.ConceptValues("value", List.of(VALUE)),
 				context(List.of(source))
 		);
-		var union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
+		final QueryStep union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
 
 		assertTrue(DSL.using(SQLDialect.POSTGRES).renderInlined(union.getFromTables().getFirst()).toLowerCase(Locale.ROOT)
 				.contains("left outer join \"concept_ids\""));
@@ -110,23 +117,23 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldKeepPreparedSourcesDistinctForDuplicateConceptColumns() {
-		var firstSource = new SelectConversionContext.ConceptColumnSource(
+		final ConceptColumnSource firstSource = new ConceptColumnSource(
 				"events",
 				DSL.table(DSL.name("events")).leftJoin(DSL.table(DSL.name("concept_ids_a"))).on(DSL.trueCondition()),
 				DSL.field(DSL.name("concept_ids_a", "resolved_id"), Integer.class),
 				List.of()
 		);
-		var secondSource = new SelectConversionContext.ConceptColumnSource(
+		final ConceptColumnSource secondSource = new ConceptColumnSource(
 				"events",
 				DSL.table(DSL.name("events")).leftJoin(DSL.table(DSL.name("concept_ids_b"))).on(DSL.trueCondition()),
 				DSL.field(DSL.name("concept_ids_b", "resolved_id"), Integer.class),
 				List.of()
 		);
-		var result = converter.conceptSelect(
+		final ConceptSqlSelects result = converter.conceptSelect(
 				new BuiltInSelects.ConceptValues("value", List.of(VALUE, VALUE)),
 				context(List.of(firstSource, secondSource))
 		);
-		var union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
+		final QueryStep union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
 
 		assertTrue(DSL.using(SQLDialect.POSTGRES).renderInlined(union.getFromTables().getFirst()).contains("concept_ids_a"));
 		assertTrue(DSL.using(SQLDialect.POSTGRES).renderInlined(union.getUnion().getFirst().getFromTables().getFirst()).contains("concept_ids_b"));
@@ -134,8 +141,8 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldDispatchDateUnionToIntervalPacking() {
-		var date = new ResolvedColumn("events.date", VALUE.table(), "date", MajorTypeId.DATE, true);
-		var result = converter.convert(new BuiltInSelects.DateUnion("value", new DateColumns.Single(date)), context());
+		final ResolvedColumn date = new ResolvedColumn("events.date", VALUE.table(), "date", MajorTypeId.DATE, true);
+		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.DateUnion("value", new DateColumns.Single(date)), context());
 		assertEquals("value-interval_packing_selects", result.getAdditionalPredecessor().orElseThrow().getCteName());
 		assertEquals(2, result.getPreprocessingSelects().size());
 		assertTrue(result.getAggregationSelects().isEmpty());
@@ -143,11 +150,11 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldKeepEventDatesInEventBranch() {
-		var base = context();
-		var dates = ColumnDateRange.of(DSL.field(DSL.name("start"), Date.class), DSL.field(DSL.name("end"), Date.class));
-		var context = new SelectConversionContext(base.dialect(), base.nameGenerator(), base.tables(), base.ids(), Optional.of(dates), base.alias());
-		for (var operation : List.of(new BuiltInSelects.EventDateUnion("value"), new BuiltInSelects.EventDurationSum("value"))) {
-			var result = converter.convert(operation, context);
+		final SelectConversionContext base = context();
+		final ColumnDateRange dates = ColumnDateRange.of(DSL.field(DSL.name("start"), Date.class), DSL.field(DSL.name("end"), Date.class));
+		final SelectConversionContext context = new SelectConversionContext(base.dialect(), base.nameGenerator(), base.tables(), base.ids(), Optional.of(dates), base.alias());
+		for (final ResolvedSelect operation : List.of(new BuiltInSelects.EventDateUnion("value"), new BuiltInSelects.EventDurationSum("value"))) {
+			final ConnectorSqlSelects result = converter.convert(operation, context);
 			assertEquals(1, result.getEventDateSelects().size());
 			assertTrue(result.getAggregationSelects().isEmpty());
 		}
@@ -172,33 +179,33 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldCompileFlagsThroughAggregation() {
-		var flag = new ResolvedColumn("events.flag", VALUE.table(), "flag", MajorTypeId.BOOLEAN, true);
-		var result = converter.convert(new BuiltInSelects.Aggregation("value", new FlagsAggregation(Map.of("A", flag))), context());
+		final ResolvedColumn flag = new ResolvedColumn("events.flag", VALUE.table(), "flag", MajorTypeId.BOOLEAN, true);
+		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Aggregation("value", new FlagsAggregation(Map.of("A", flag))), context());
 		assertEquals(1, result.getAggregationSelects().size());
 		assertTrue(render(result.getAggregationSelects().getFirst().toFields().getFirst()).contains("then 'a'"));
 	}
 
 	@Test
 	void shouldCompileDateDistanceMinimum() {
-		var date = new ResolvedColumn("events.date", VALUE.table(), "date", MajorTypeId.DATE, true);
-		var result = converter.convert(new BuiltInSelects.DateDistance("value", date, ChronoUnit.YEARS, LocalDate.of(2020, 6, 15)), context());
+		final ResolvedColumn date = new ResolvedColumn("events.date", VALUE.table(), "date", MajorTypeId.DATE, true);
+		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.DateDistance("value", date, ChronoUnit.YEARS, LocalDate.of(2020, 6, 15)), context());
 		assertEquals("min(\"preprocessing\".\"value\") as \"value\"", render(result.getAggregationSelects().getFirst().toFields().getFirst()));
 	}
 
 	@Test
 	void shouldUseInclusiveStratificationEndForDateDistance() {
-		var base = context();
-		var date = new ResolvedColumn("events.date", VALUE.table(), "date", MajorTypeId.DATE, true);
-		var stratificationDate = ColumnDateRange.of(
+		final SelectConversionContext base = context();
+		final ResolvedColumn date = new ResolvedColumn("events.date", VALUE.table(), "date", MajorTypeId.DATE, true);
+		final ColumnDateRange stratificationDate = ColumnDateRange.of(
 				DSL.field(DSL.name("window", "start"), Date.class),
 				DSL.field(DSL.name("window", "end"), Date.class)
 		);
-		var context = new SelectConversionContext(
+		final SelectConversionContext context = new SelectConversionContext(
 				base.dialect(), base.nameGenerator(), base.tables(), base.ids(), base.validityDate(),
 				Optional.of(stratificationDate), base.alias(), base.conceptColumnTables(), base.conceptColumnSources()
 		);
 
-		var result = converter.convert(
+		final ConnectorSqlSelects result = converter.convert(
 				new BuiltInSelects.DateDistance("value", date, ChronoUnit.YEARS, LocalDate.of(2020, 6, 15)),
 				context
 		);
@@ -211,9 +218,9 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldConvertDistinctWithEventFilteringAndOrderedStringAggregation() {
-		var result = converter.convert(new BuiltInSelects.Values("value", VALUE, BuiltInSelects.ValueOperation.DISTINCT, Optional.empty()), context());
-		var aggregation = result.getAdditionalPredecessor().orElseThrow();
-		var distinct = aggregation.getPredecessors().getFirst();
+		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Values("value", VALUE, BuiltInSelects.ValueOperation.DISTINCT, Optional.empty()), context());
+		final QueryStep aggregation = result.getAdditionalPredecessor().orElseThrow();
+		final QueryStep distinct = aggregation.getPredecessors().getFirst();
 		assertTrue(distinct.isSelectDistinct());
 		assertEquals("value-distinct", distinct.getCteName());
 		assertEquals("\"preprocessing\".\"value\"", render(distinct.getSelects().getSqlSelects().getFirst().toFields().getFirst()));
@@ -223,8 +230,8 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldConvertFirstAndLastWithSubstringAndSeparatePredecessor() {
-		for (var operation : List.of(BuiltInSelects.ValueOperation.FIRST, BuiltInSelects.ValueOperation.LAST)) {
-			var result = converter.convert(new BuiltInSelects.Values("value", VALUE, operation, Optional.of(SubstringRange.between(2, 5))), context());
+		for (final BuiltInSelects.ValueOperation operation : List.of(BuiltInSelects.ValueOperation.FIRST, BuiltInSelects.ValueOperation.LAST)) {
+			final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Values("value", VALUE, operation, Optional.of(SubstringRange.between(2, 5))), context());
 			assertEquals("substring(\"events\".\"value\", 3, 3) as \"value\"", render(result.getPreprocessingSelects().getFirst().toFields().getFirst()));
 			assertEquals("value-value_select_first_row_step", result.getAdditionalPredecessor().orElseThrow().getCteName());
 			assertTrue(result.getAggregationSelects().isEmpty());
@@ -234,15 +241,15 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldPreserveOpenSubstringBounds() {
-		var result = converter.convert(new BuiltInSelects.Values("value", VALUE, BuiltInSelects.ValueOperation.FIRST,
+		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Values("value", VALUE, BuiltInSelects.ValueOperation.FIRST,
 				Optional.of(SubstringRange.from(2))), context());
 		assertEquals("substring(\"events\".\"value\", 3) as \"value\"", render(result.getPreprocessingSelects().getFirst().toFields().getFirst()));
 	}
 
 	@Test
 	void shouldNotAggregateDistinctSumPredecessorAgain() {
-		var amount = new ResolvedColumn("events.amount", VALUE.table(), "amount", MajorTypeId.INTEGER, true);
-		var result = converter.convert(new BuiltInSelects.Aggregation("value", new SumAggregation(amount, Optional.empty(), List.of(VALUE))), context());
+		final ResolvedColumn amount = new ResolvedColumn("events.amount", VALUE.table(), "amount", MajorTypeId.INTEGER, true);
+		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Aggregation("value", new SumAggregation(amount, Optional.empty(), List.of(VALUE))), context());
 		assertTrue(result.getAdditionalPredecessor().isPresent());
 		assertTrue(result.getAggregationSelects().isEmpty());
 		assertEquals("\"aggregation\".\"value\"", render(result.getFinalSelects().getFirst().toFields().getFirst()));
@@ -250,7 +257,7 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldConvertRandomWithoutApplyingSubstring() {
-		var result = converter.convert(new BuiltInSelects.Values("value", VALUE, BuiltInSelects.ValueOperation.RANDOM,
+		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Values("value", VALUE, BuiltInSelects.ValueOperation.RANDOM,
 				Optional.of(SubstringRange.from(2))), context());
 		assertEquals("\"events\".\"value\"", render(result.getPreprocessingSelects().getFirst().toFields().getFirst()));
 		assertEquals("random_value(\"preprocessing\".\"value\") as \"value\"", render(result.getAggregationSelects().getFirst().toFields().getFirst()));
