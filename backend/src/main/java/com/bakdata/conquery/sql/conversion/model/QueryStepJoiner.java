@@ -18,7 +18,6 @@ import com.bakdata.conquery.sql.conversion.cqelement.aggregation.DateAggregation
 import com.bakdata.conquery.sql.conversion.dialect.SqlDateAggregator;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
 import com.bakdata.conquery.sql.conversion.model.select.SqlSelect;
-import com.google.common.base.Preconditions;
 import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.Function3;
@@ -313,13 +312,12 @@ public class QueryStepJoiner {
 
 	public static SqlIdColumns coalesceIds(List<QueryStep> querySteps) {
 		List<SqlIdColumns> ids = querySteps.stream().map(QueryStep::getQualifiedSelects).map(Selects::getIds).toList();
-		Preconditions.checkArgument(!ids.isEmpty(), "Need at least 1 query step in the list to coalesce Ids");
-		return ids.getFirst().coalesce(ids.subList(1, ids.size()));
+		return SqlIdColumns.coalesceAll(ids).withAlias();
 	}
 
 	private static List<Condition> joinOnAccumulatedIds(List<QueryStep> querySteps, SqlIdColumns rightIds) {
 		final List<SqlIdColumns> ids = querySteps.stream().map(QueryStep::getQualifiedSelects).map(Selects::getIds).toList();
-		final SqlIdColumns leftIds = ids.getFirst().coalesceForJoin(ids.subList(1, ids.size()));
+		final SqlIdColumns leftIds = SqlIdColumns.coalesceAll(ids);
 		final Optional<Field<String>> leftSecondaryId = leftIds.getSecondaryId();
 		final Optional<Field<String>> rightSecondaryId = rightIds.getSecondaryId();
 		if (leftSecondaryId.isEmpty() || rightSecondaryId.isEmpty() || ids.stream().allMatch(id -> id.getSecondaryId().isPresent())) {

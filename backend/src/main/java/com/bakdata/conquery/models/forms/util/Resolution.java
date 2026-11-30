@@ -102,6 +102,11 @@ public enum Resolution implements LocalizedToString {
 		return getCompatibleAlignments().get(0);
 	}
 
+	@JsonIgnore
+	public String getName() {
+		return name();
+	}
+
 	/**
 	 * Returns the alignments, that are compatible with this resolution.
 	 *
