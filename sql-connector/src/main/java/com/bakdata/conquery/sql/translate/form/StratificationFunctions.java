@@ -18,14 +18,13 @@ import java.sql.Date;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.bakdata.conquery.models.forms.util.CalendarUnit;
 import com.bakdata.conquery.models.forms.util.IndexPlacement;
 import com.bakdata.conquery.models.forms.util.IndexSelector;
 import com.bakdata.conquery.models.forms.util.ResolutionAndAlignment;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
+import com.bakdata.conquery.sql.translate.ir.PartitioningUtil;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
@@ -213,15 +212,12 @@ public abstract class StratificationFunctions {
 	 */
 	public Field<Integer> index(SqlIdColumns ids, Optional<ColumnDateRange> stratificationBounds) {
 
-		List<Field<?>> partitioningFields =
-				Stream.concat(
-							  ids.toFields().stream(),
-							  stratificationBounds.stream().flatMap(columnDateRange -> columnDateRange.toFields().stream())
-					  )
-					  .collect(Collectors.toList());
+		final List<Field<?>> additionalPartitioningFields = stratificationBounds.stream()
+				.flatMap(columnDateRange -> columnDateRange.toFields().stream())
+				.toList();
 
 		return DSL.rowNumber()
-				  .over(DSL.partitionBy(partitioningFields))
+				  .over(PartitioningUtil.partitionBy(ids, additionalPartitioningFields))
 				  .as(SharedAliases.INDEX.getAlias());
 	}
 

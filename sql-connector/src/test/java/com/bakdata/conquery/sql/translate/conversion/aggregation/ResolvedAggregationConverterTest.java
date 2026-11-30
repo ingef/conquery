@@ -60,6 +60,34 @@ class ResolvedAggregationConverterTest {
 	private final ResolvedAggregationConverter converter = new ResolvedAggregationConverter();
 
 	@Test
+	void shouldKeepWindowAliasesDistinctAndWithinTheDialectLimit() {
+		final int limit = 127;
+		final SqlNameGenerator names = new SqlNameGenerator(limit);
+		final String commonTail = "x".repeat(limit - 3) + "-1";
+		final AggregationConversionContext first = new AggregationConversionContext(
+				CONTEXT.dialect(), names, TABLES, CONTEXT.ids(), "a" + commonTail
+		);
+		final AggregationConversionContext second = new AggregationConversionContext(
+				CONTEXT.dialect(), names, TABLES, CONTEXT.ids(), "b" + commonTail
+		);
+
+		final List<CommonAggregationSelect<?>> results = List.of(
+				converter.convert(new CountAggregation(VALUE, List.of(PERSON)), first),
+				converter.convert(new CountAggregation(VALUE, List.of(PERSON)), second),
+				converter.convert(new SumAggregation(AMOUNT, Optional.empty(), List.of(PERSON)), first),
+				converter.convert(new QuartersInYearAggregation(START), first)
+		);
+		final List<String> windowAliases = results.stream()
+				.map(result -> result.getRootSelects().getLast().select().getName())
+				.toList();
+
+		for (final String alias : windowAliases) {
+			assertTrue(alias.length() <= limit, alias);
+		}
+		assertEquals(windowAliases.size(), windowAliases.stream().distinct().count());
+	}
+
+	@Test
 	void shouldConvertCount() {
 		CommonAggregationSelect<?> result = converter.convert(
 				new CountAggregation(VALUE, List.of()),
@@ -79,16 +107,15 @@ class ResolvedAggregationConverterTest {
 				new CountAggregation(VALUE, List.of(PERSON)),
 				CONTEXT
 		);
-		final QueryStep counted = result.getAdditionalPredecessor().orElseThrow();
-		final QueryStep numbered = counted.getPredecessors().getFirst();
 
-		assertEquals(List.of("\"events\".\"value\"", "\"events\".\"person_id\""), renderRootSelects(result));
-		assertEquals("row_number() over (partition by \"preprocessing\".\"id\", \"preprocessing\".\"person_id\") as \"row_number\"",
-				render(numbered.getSelects().getSqlSelects().getLast().toFields().getFirst()));
+		assertEquals(List.of("\"events\".\"value\"", "\"events\".\"person_id\""), renderRootSelects(result).subList(0, 2));
+		assertEquals("row_number() over (partition by \"events\".\"id\", \"events\".\"person_id\") as \"event-count-row-number\"",
+				renderRootSelects(result).getLast());
+		assertTrue(result.getAdditionalPredecessor().isEmpty());
 		final String count = render(result.getGroupBy().select(), SQLDialect.DEFAULT);
-		assertTrue(count.contains("\"event-count-row_number_assigned\".\"row_number\" = 1"), count);
-		assertTrue(count.contains("\"event-count-row_number_assigned\".\"person_id\" is not null"), count);
-		assertTrue(count.contains("\"event-count-row_number_assigned\".\"value\""), count);
+		assertTrue(count.contains("\"preprocessing\".\"event-count-row-number\" = 1"), count);
+		assertTrue(count.contains("\"preprocessing\".\"person_id\" is not null"), count);
+		assertTrue(count.contains("\"preprocessing\".\"value\""), count);
 		assertFalse(count.contains("false"), count);
 	}
 
@@ -100,8 +127,8 @@ class ResolvedAggregationConverterTest {
 		);
 
 		final String count = render(result.getGroupBy().select(), SQLDialect.DEFAULT);
-		assertTrue(count.contains("\"event-count-row_number_assigned\".\"person_id\" is not null"), count);
-		assertTrue(count.contains("\"event-count-row_number_assigned\".\"amount\" is not null"), count);
+		assertTrue(count.contains("\"preprocessing\".\"person_id\" is not null"), count);
+		assertTrue(count.contains("\"preprocessing\".\"amount\" is not null"), count);
 		assertFalse(count.contains("false"), count);
 	}
 
@@ -133,34 +160,32 @@ class ResolvedAggregationConverterTest {
 	}
 
 	@Test
-	void shouldSumDistinctRowsInSeparateBranchPartitionedByAllIdsAndKeys() {
+	void shouldSumDistinctRowsPartitionedByAllIdsAndKeys() {
 		AggregationConversionContext context = new AggregationConversionContext(
 				new TestDialect(), new SqlNameGenerator(128), TABLES,
 				new SqlIdColumns(field(name("events", "id"), String.class), field(name("events", "secondary_id"), String.class)), "total"
 		);
 		CommonAggregationSelect<?> result = converter.convert(new SumAggregation(AMOUNT, Optional.empty(), List.of(PERSON, AMOUNT)), context);
-		QueryStep summed = result.getAdditionalPredecessor().orElseThrow();
-		QueryStep numbered = summed.getPredecessors().getFirst();
-
-		assertEquals(List.of("\"events\".\"amount\"", "\"events\".\"person_id\""), renderRootSelects(result));
+		assertEquals(List.of("\"events\".\"amount\"", "\"events\".\"person_id\""), renderRootSelects(result).subList(0, 2));
 		assertEquals(
-				"row_number() over (partition by \"preprocessing\".\"id\", \"preprocessing\".\"secondary_id\", \"preprocessing\".\"person_id\", \"preprocessing\".\"amount\") as \"row_number\"",
-				render(numbered.getSelects().getSqlSelects().getLast().toFields().getFirst())
+				"row_number() over (partition by \"events\".\"id\", \"events\".\"secondary_id\", \"events\".\"person_id\", \"events\".\"amount\") as \"total-row-number\"",
+				renderRootSelects(result).getLast()
 		);
-		assertEquals("\"total-row_number_assigned\".\"row_number\" = 1", DSL.using(SQLDialect.POSTGRES).renderInlined(summed.getConditions().getFirst()));
-		assertEquals(2, summed.getGroupBy().size());
-		assertEquals("sum(coalesce(\"total-row_number_assigned\".\"amount\", 0)) as \"total\"", render(result.getGroupBy().select()));
-		assertEquals(List.of(result.getGroupBy()), summed.getSelects().getSqlSelects());
+		assertEquals(
+				"sum(case when \"preprocessing\".\"total-row-number\" = 1 then coalesce(\"preprocessing\".\"amount\", 0) end) as \"total\"",
+				render(result.getGroupBy().select())
+		);
+		assertTrue(result.getAdditionalPredecessor().isEmpty());
 	}
 
 	@Test
 	void shouldIgnoreSubtractionInsideDistinctSumLikeExistingBackend() {
 		CommonAggregationSelect<?> result = converter.convert(new SumAggregation(AMOUNT, Optional.of(DISCOUNT), List.of(PERSON)), CONTEXT);
-		QueryStep numbered = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
-
-		assertEquals(2, numbered.getSelects().getSqlSelects().size());
-		assertEquals("sum(coalesce(\"event-count-row_number_assigned\".\"amount\", 0)) as \"event-count\"", render(result.getGroupBy().select()));
-		assertEquals(List.of("\"events\".\"amount\"", "\"events\".\"person_id\""), renderRootSelects(result));
+		assertEquals(
+				"sum(case when \"preprocessing\".\"event-count-row-number\" = 1 then coalesce(\"preprocessing\".\"amount\", 0) end) as \"event-count\"",
+				render(result.getGroupBy().select())
+		);
+		assertEquals(List.of("\"events\".\"amount\"", "\"events\".\"person_id\""), renderRootSelects(result).subList(0, 2));
 	}
 
 	@Test
@@ -202,17 +227,13 @@ class ResolvedAggregationConverterTest {
 	void shouldSelectMaximumDistinctQuarterCountAcrossCalendarYears() {
 		final CommonAggregationSelect<?> result = converter.convert(
 				new QuartersInYearAggregation(START), CONTEXT);
-		final QueryStep maximum = result.getAdditionalPredecessor().orElseThrow();
-		final QueryStep perYear = maximum.getPredecessors().getFirst();
-
-		assertEquals(List.of("\"events\".\"start_date\""), renderRootSelects(result));
-		assertEquals(
-				"nullif(count(distinct year_quarter(\"preprocessing\".\"start_date\")), 0) as \"event-count\"",
-				render(perYear.getSelects().getSqlSelects().getFirst().toFields().getFirst())
-		);
-		assertEquals(2, perYear.getGroupBy().size());
-		assertEquals("max(\"event-count-quarters_per_year\".\"event-count\") as \"event-count\"",
+		final String rank = renderRootSelects(result).getFirst();
+		assertTrue(rank.contains("\"events\".\"start_date\" is not null"), rank);
+		assertTrue(rank.contains("dense_rank() over (partition by \"events\".\"id\""), rank);
+		assertTrue(rank.contains("order by year_quarter(\"events\".\"start_date\")"), rank);
+		assertEquals("max(\"preprocessing\".\"event-count-quarter-rank\") as \"event-count\"",
 				render(result.getGroupBy().select()));
+		assertTrue(result.getAdditionalPredecessor().isEmpty());
 	}
 
 	@Test

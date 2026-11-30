@@ -60,6 +60,7 @@ public final class QueryStepComposer {
 		Selects selects = Selects.builder()
 				.ids(new SqlIdColumns(allIdsPrimaryColumn))
 				.validityDate(validityDate.map(dateRange -> dateRange.asValidityDateRange(cteName)))
+				.sqlSelects(queryStep.getQualifiedSelects().getSqlSelects())
 				.build();
 
 		return QueryStep.builder()

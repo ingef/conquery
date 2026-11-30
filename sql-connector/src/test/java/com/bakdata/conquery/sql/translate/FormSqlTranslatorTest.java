@@ -169,9 +169,10 @@ class FormSqlTranslatorTest {
 
 		String sql = translateAbsoluteForm(feature).sql().toLowerCase(Locale.ROOT);
 
-		assertTrue(sql.contains("value_select_first_row_step"), sql);
-		assertTrue(sql.contains("\"resolution\""), sql);
-		assertTrue(sql.contains("\"index\""), sql);
+		assertTrue(sql.contains("row_number() over (partition by"), sql);
+		final String rank = sql.substring(sql.lastIndexOf("row_number() over (partition by"));
+		assertTrue(rank.contains("\"resolution\""), rank);
+		assertTrue(rank.contains("\"index\""), rank);
 	}
 
 	private static ResolvedQuery feature() {

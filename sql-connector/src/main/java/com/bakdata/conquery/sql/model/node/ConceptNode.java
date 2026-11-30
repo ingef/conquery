@@ -12,7 +12,7 @@ import com.bakdata.conquery.sql.model.internal.ModelNormalization;
 import com.bakdata.conquery.sql.model.operation.ResolvedSelect;
 import com.bakdata.conquery.sql.model.schema.ResolvedConnector;
 
-/** A concept selection whose connectors, conditions, filters, and selects are fully resolved. */
+/** A concept selection whose connectors, conditions, filter, and selects are fully resolved. */
 public record ConceptNode(
 		@NotBlank String logicalId,
 		@NotEmpty List<@NotNull @Valid ResolvedConnector> connectors,

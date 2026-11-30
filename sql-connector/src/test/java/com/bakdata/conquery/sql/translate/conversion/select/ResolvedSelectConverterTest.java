@@ -229,12 +229,31 @@ class ResolvedSelectConverterTest {
 	}
 
 	@Test
-	void shouldConvertFirstAndLastWithSubstringAndSeparatePredecessor() {
+	void shouldKeepFirstAndLastWindowAliasesWithinTheDialectLimit() {
+		final int limit = 127;
+		final SelectConversionContext base = context();
+		final SelectConversionContext longAlias = new SelectConversionContext(
+				base.dialect(), new SqlNameGenerator(limit), base.tables(), base.ids(), Optional.empty(), "x".repeat(limit)
+		);
+		for (final BuiltInSelects.ValueOperation operation : List.of(BuiltInSelects.ValueOperation.FIRST, BuiltInSelects.ValueOperation.LAST)) {
+			final ConnectorSqlSelects result = converter.convert(
+					new BuiltInSelects.Values("value", VALUE, operation, Optional.empty()), longAlias
+			);
+			final String windowAlias = result.getPreprocessingSelects().getLast().toFields().getFirst().getName();
+			assertTrue(windowAlias.length() <= limit, windowAlias);
+		}
+	}
+
+	@Test
+	void shouldRankFirstAndLastNonNullSubstringValues() {
 		for (final BuiltInSelects.ValueOperation operation : List.of(BuiltInSelects.ValueOperation.FIRST, BuiltInSelects.ValueOperation.LAST)) {
 			final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Values("value", VALUE, operation, Optional.of(SubstringRange.between(2, 5))), context());
 			assertEquals("substring(\"events\".\"value\", 3, 3) as \"value\"", render(result.getPreprocessingSelects().getFirst().toFields().getFirst()));
-			assertEquals("value-value_select_first_row_step", result.getAdditionalPredecessor().orElseThrow().getCteName());
-			assertTrue(result.getAggregationSelects().isEmpty());
+			final String ranking = render(result.getPreprocessingSelects().getLast().toFields().getFirst());
+			assertTrue(ranking.contains("substring(\"events\".\"value\", 3, 3) is null"), ranking);
+			assertTrue(result.getAdditionalPredecessor().isEmpty());
+			final String selection = render(result.getAggregationSelects().getFirst().toFields().getFirst());
+			assertTrue(selection.contains("\"preprocessing\".\"value-row-number\" = 1"), selection);
 			assertEquals(1, result.getFinalSelects().size());
 		}
 	}
@@ -247,11 +266,11 @@ class ResolvedSelectConverterTest {
 	}
 
 	@Test
-	void shouldNotAggregateDistinctSumPredecessorAgain() {
+	void shouldAggregateDistinctSumDuringConnectorGrouping() {
 		final ResolvedColumn amount = new ResolvedColumn("events.amount", VALUE.table(), "amount", MajorTypeId.INTEGER, true);
 		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Aggregation("value", new SumAggregation(amount, Optional.empty(), List.of(VALUE))), context());
-		assertTrue(result.getAdditionalPredecessor().isPresent());
-		assertTrue(result.getAggregationSelects().isEmpty());
+		assertTrue(result.getAdditionalPredecessor().isEmpty());
+		assertEquals(1, result.getAggregationSelects().size());
 		assertEquals("\"aggregation\".\"value\"", render(result.getFinalSelects().getFirst().toFields().getFirst()));
 	}
 

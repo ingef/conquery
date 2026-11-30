@@ -25,23 +25,31 @@ public record SelectConversionContext(
 		Optional<ColumnDateRange> stratificationDate,
 		String alias,
 		Map<String, String> conceptColumnTables,
-		List<ConceptColumnSource> conceptColumnSources
+		List<ConceptColumnSource> conceptColumnSources,
+		Optional<ColumnDateRange> preprocessingValidityDate
 ) {
 	public SelectConversionContext(TranslatorDialect dialect, SqlNameGenerator nameGenerator, SqlTables tables, SqlIdColumns ids,
 								   Optional<ColumnDateRange> validityDate, String alias) {
-		this(dialect, nameGenerator, tables, ids, validityDate, Optional.empty(), alias, Map.of(), List.of());
+		this(dialect, nameGenerator, tables, ids, validityDate, Optional.empty(), alias, Map.of(), List.of(), validityDate);
 	}
 
 	public SelectConversionContext(TranslatorDialect dialect, SqlNameGenerator nameGenerator, SqlTables tables, SqlIdColumns ids,
 								   Optional<ColumnDateRange> validityDate, String alias, Map<String, String> conceptColumnTables) {
-		this(dialect, nameGenerator, tables, ids, validityDate, Optional.empty(), alias, conceptColumnTables, List.of());
+		this(dialect, nameGenerator, tables, ids, validityDate, Optional.empty(), alias, conceptColumnTables, List.of(), validityDate);
 	}
 
 	public SelectConversionContext(TranslatorDialect dialect, SqlNameGenerator nameGenerator, SqlTables tables, SqlIdColumns ids,
 								   Optional<ColumnDateRange> validityDate, String alias, Map<String, String> conceptColumnTables,
 								   List<ConceptColumnSource> conceptColumnSources) {
 		this(dialect, nameGenerator, tables, ids, validityDate, Optional.empty(), alias, conceptColumnTables,
-				conceptColumnSources);
+				conceptColumnSources, validityDate);
+	}
+
+	public SelectConversionContext(TranslatorDialect dialect, SqlNameGenerator nameGenerator, SqlTables tables, SqlIdColumns ids,
+								   Optional<ColumnDateRange> validityDate, Optional<ColumnDateRange> stratificationDate,
+								   String alias, Map<String, String> conceptColumnTables, List<ConceptColumnSource> conceptColumnSources) {
+		this(dialect, nameGenerator, tables, ids, validityDate, stratificationDate, alias, conceptColumnTables,
+				conceptColumnSources, validityDate);
 	}
 
 	public SelectConversionContext {

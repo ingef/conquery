@@ -93,7 +93,7 @@ final class ResolvedConceptTranslator {
 				.orElseGet(() -> new SqlIdColumns(SchemaSql.field(connector.primaryId(), String.class)))
 				.withAlias();
 		SqlIdColumns operationIds = stratificationTable
-				.map(table -> table.getSelects().getIds())
+				.map(table -> table.getQualifiedSelects().getIds())
 				.orElse(ids);
 		Optional<ColumnDateRange> stratificationDate = stratificationTable
 				.flatMap(table -> table.getQualifiedSelects().getStratificationDate());
@@ -192,7 +192,7 @@ final class ResolvedConceptTranslator {
 														 ConnectorCtePlan plan, SqlIdColumns ids, ColumnDateRange validityDate,
 														 Optional<ColumnDateRange> stratificationDate, String connectorName, String alias) {
 		return new SelectConversionContext(dialect, names, plan.tables(), ids,
-				Optional.of(validityDate.asValidityDateRange(connectorName)), stratificationDate, alias, Map.of(), List.of());
+				Optional.of(validityDate.asValidityDateRange(connectorName)), stratificationDate, alias, Map.of(), List.of(), Optional.of(validityDate));
 	}
 
 	private static SelectConversionContext selectContext(TranslatorDialect dialect, SqlNameGenerator names,
@@ -201,7 +201,7 @@ final class ResolvedConceptTranslator {
 														 List<SelectConversionContext.ConceptColumnSource> conceptColumnSources) {
 		return new SelectConversionContext(dialect, names, plan.tables(), ids,
 				Optional.of(validityDate.asValidityDateRange(connectorName)), stratificationDate, alias, Map.of(),
-				conceptColumnSources);
+				conceptColumnSources, Optional.of(validityDate));
 	}
 
 	private static ColumnDateRange validityDate(ResolvedValidityDate value, Optional<DateRange> restriction,

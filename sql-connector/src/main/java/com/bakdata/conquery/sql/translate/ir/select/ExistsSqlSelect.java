@@ -66,7 +66,7 @@ public class ExistsSqlSelect implements SingleColumnSqlSelect {
 	@Override
 	public List<Field<?>> aggregateForFinalQuery(TranslatorDialect dialect) {
 		// Full outer joins can introduce null values, which an existence marker represents as zero.
-		Field<Integer> coalesced = coalesce(max(select()), inline(0));
+		Field<Integer> coalesced = coalesce(dialect.anyValue(select()), inline(0));
 		return List.of(coalesced.as(alias));
 	}
 

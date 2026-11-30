@@ -3,13 +3,11 @@ package com.bakdata.conquery.sql.translate.conversion.aggregation;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 import com.bakdata.conquery.sql.model.operation.aggregation.SumAggregation;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
-import com.bakdata.conquery.sql.translate.ir.CteStep;
-import com.bakdata.conquery.sql.translate.ir.QueryStep;
-import com.bakdata.conquery.sql.translate.ir.Selects;
-import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
+import com.bakdata.conquery.sql.translate.ir.PartitioningUtil;
 import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
@@ -19,15 +17,13 @@ import lombok.experimental.UtilityClass;
 import org.jooq.Field;
 import org.jooq.impl.DSL;
 
-/** Builds sums, including the separate branch needed for distinct-by aggregation. */
+/** Builds sums, with a preprocessing window for distinct-by aggregation. */
 @UtilityClass
 final class SumAggregationConverter {
 
-	private static final String ROW_NUMBER = "row_number";
-
 	static CommonAggregationSelect<BigDecimal> convert(SumAggregation aggregation, AggregationConversionContext context) {
 		String root = context.tables().getRootTable();
-		String source = context.tables().getPredecessor(ConceptCteStep.AGGREGATION_SELECT);
+		String source = context.tables().cteName(ConceptCteStep.PREPROCESSING);
 		List<SingleColumnSqlSelect> roots = new ArrayList<>();
 		roots.add(new ExtractingSqlSelect<>(root, aggregation.column().physicalName(), numberClass(aggregation.column())));
 		// The existing distinct-sum path ignores subtraction.
@@ -51,37 +47,18 @@ final class SumAggregationConverter {
 					.build();
 		}
 
-		SqlIdColumns ids = context.ids().qualify(source);
-		List<Field<?>> partition = new ArrayList<>(ids.toFields());
-		aggregation.distinctBy().stream().map(column -> DSL.field(DSL.name(source, column.physicalName()))).forEach(partition::add);
-		FieldWrapper<Integer> rowNumber = new FieldWrapper<>(
-				DSL.rowNumber().over(DSL.partitionBy(partition)).as(ROW_NUMBER),
-				partition.stream().map(Field::getName).toArray(String[]::new)
+		final FieldWrapper<Integer> rowNumber = PartitioningUtil.rowNumber(
+				context.preprocessingIds(),
+				Stream.concat(context.stratificationFields(), aggregation.distinctBy().stream()
+						.map(column -> DSL.field(DSL.name(root, column.physicalName())))).toList(),
+				context.nameGenerator().intermediateColumnName(context.alias(), "row-number")
 		);
-		List<SingleColumnSqlSelect> values = new ArrayList<>();
-		values.add(new ExtractingSqlSelect<>(source, aggregation.column().physicalName(), numberClass(aggregation.column())));
-		values.add(rowNumber);
-		QueryStep numbered = QueryStep.builder()
-				.cteName(context.nameGenerator().cteStepName(SumStep.ROW_NUMBER_ASSIGNED, context.alias()))
-				.selects(Selects.builder().ids(ids).sqlSelects(values).build())
-				.fromTable(QueryStep.toTableLike(source))
-				.build();
-		FieldWrapper<BigDecimal> sum = new FieldWrapper<>(
-				DSL.sum(DSL.coalesce(field(aggregation.column(), numbered.getCteName()), DSL.inline(0))).as(context.alias())
-		);
-		SqlIdColumns numberedIds = ids.qualify(numbered.getCteName());
-		QueryStep summed = QueryStep.builder()
-				.cteName(context.nameGenerator().cteStepName(SumStep.ROW_NUMBER_FILTERED, context.alias()))
-				.selects(Selects.builder().ids(numberedIds).sqlSelect(sum).build())
-				.fromTable(QueryStep.toTableLike(numbered.getCteName()))
-				.conditions(List.of(DSL.field(DSL.name(numbered.getCteName(), ROW_NUMBER), Integer.class).eq(DSL.inline(1))))
-				.groupBy(numberedIds.toFields())
-				.predecessor(numbered)
-				.build();
+		rootSelects.add(rowNumber);
+		final Field<? extends Number> value = DSL.coalesce(field(aggregation.column(), source), DSL.inline(0));
+		final Field<? extends Number> firstValue = DSL.when(rowNumber.qualify(source).select().eq(DSL.inline(1)), value);
 		return CommonAggregationSelect.<BigDecimal>builder()
 				.rootSelects(rootSelects)
-				.groupBy(sum)
-				.additionalPredecessor(summed)
+				.groupBy(new FieldWrapper<>(DSL.sum(firstValue).as(context.alias())))
 				.build();
 	}
 
@@ -107,15 +84,5 @@ final class SumAggregationConverter {
 			case MONEY -> BigDecimal.class;
 			default -> throw new IllegalArgumentException("Not a numeric column: " + column.type());
 		};
-	}
-
-	private enum SumStep implements CteStep {
-		ROW_NUMBER_ASSIGNED,
-		ROW_NUMBER_FILTERED;
-
-		@Override
-		public String getSuffix() {
-			return name().toLowerCase(java.util.Locale.ROOT);
-		}
 	}
 }

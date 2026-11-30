@@ -79,7 +79,7 @@ public final class ResolvedSelectConverter {
 
 	private static ConnectorSqlSelects aggregation(BuiltInSelects.Aggregation select, SelectConversionContext context) {
 		CommonAggregationSelect<?> aggregation = new ResolvedAggregationConverter().convert(select.aggregation(), new AggregationConversionContext(
-				context.dialect(), context.nameGenerator(), context.tables(), context.ids(), context.alias()));
+				context.dialect(), context.nameGenerator(), context.tables(), context.ids(), context.alias(), context.stratificationDate()));
 
 		ConnectorSqlSelects.ConnectorSqlSelectsBuilder result = ConnectorSqlSelects.builder().preprocessingSelects(aggregation.getRootSelects())
 				.additionalPredecessor(aggregation.getAdditionalPredecessor())

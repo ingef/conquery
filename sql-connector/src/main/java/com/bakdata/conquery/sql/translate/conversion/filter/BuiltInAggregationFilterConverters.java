@@ -47,7 +47,8 @@ class BuiltInAggregationFilterConverters {
 				context.nameGenerator(),
 				context.tables(),
 				context.ids(),
-				alias
+				alias,
+				context.stratificationDate()
 		);
 		CommonAggregationSelect<?> aggregation = aggregationConverter.convert(filter.aggregation(), aggregationContext);
 		if (!Number.class.isAssignableFrom(aggregation.getGroupBy().select().getType())) {

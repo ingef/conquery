@@ -1,5 +1,7 @@
 package com.bakdata.conquery.sql.translate.query.aggregation;
 
+import java.util.List;
+
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 
@@ -20,10 +22,13 @@ abstract class DateAggregationCte {
 		String predecessor = dateAggregationTables.getPredecessor(cteStep);
 		context = context.qualify(predecessor);
 
-		return this.convertStep(context, predecessor, previous);
+		QueryStep.QueryStepBuilder builder = this.convertStep(context, predecessor);
+		return builder.cteName(dateAggregationTables.cteName(cteStep))
+					  .predecessors(List.of(previous))
+					  .build();
 	}
 
-	protected abstract QueryStep convertStep(DateAggregationContext context, String predecessor, QueryStep previous);
+	protected abstract QueryStep.QueryStepBuilder convertStep(DateAggregationContext context, String predecessor);
 
 	public abstract DateAggregationCteStep getCteStep();
 

@@ -1,7 +1,6 @@
 package com.bakdata.conquery.sql.translate.query.aggregation;
 
 import static org.jooq.impl.DSL.*;
-import static org.jooq.impl.DSL.field;
 
 import java.sql.Date;
 import java.util.List;
@@ -11,11 +10,9 @@ import java.util.stream.Stream;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
+import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
-import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.Record;
@@ -25,17 +22,13 @@ import org.jooq.TableOnConditionStep;
 /**
  * Concept for date range inversion taken from <a href="https://explainextended.com/2009/11/09/inverting-date-ranges/">Inverting date ranges</a>.
  */
-@Getter
-@RequiredArgsConstructor
 class InvertCte extends DateAggregationCte {
 
 	public static final String ROWS_LEFT_TABLE_NAME = "rows_left";
 	public static final String ROWS_RIGHT_TABLE_NAME = "rows_right";
 
-	private final DateAggregationCteStep cteStep;
-
 	@Override
-	protected QueryStep convertStep(DateAggregationContext context, String predecessor, QueryStep previous) {
+	protected QueryStep.QueryStepBuilder convertStep(DateAggregationContext context, String predecessor) {
 
 		QueryStep rowNumberStep = context.getStep(DateAggregationCteStep.ROW_NUMBER);
 
@@ -48,11 +41,8 @@ class InvertCte extends DateAggregationCte {
 		TableOnConditionStep<Record> fromTable = selfJoinWithShiftedRows(leftIds, rightIds, rowNumberStep);
 
 		return QueryStep.builder()
-						.cteName(context.getDateAggregationTables().cteName(getCteStep()))
 						.selects(invertSelects)
-						.fromTable(fromTable)
-						.predecessors(List.of(previous))
-						.build();
+						.fromTable(fromTable);
 	}
 
 	private Selects getInvertSelects(QueryStep rowNumberStep, SqlIdColumns coalescedIds, DateAggregationContext context) {
@@ -93,6 +83,11 @@ class InvertCte extends DateAggregationCte {
 		return rowNumberTable.asTable(ROWS_LEFT_TABLE_NAME)
 							 .fullJoin(rowNumberTable.asTable(ROWS_RIGHT_TABLE_NAME))
 							 .on(joinConditions);
+	}
+
+	@Override
+	public DateAggregationCteStep getCteStep() {
+		return DateAggregationCteStep.INVERT;
 	}
 
 }

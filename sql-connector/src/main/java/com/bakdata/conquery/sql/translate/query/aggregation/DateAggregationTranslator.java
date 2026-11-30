@@ -1,6 +1,10 @@
 package com.bakdata.conquery.sql.translate.query.aggregation;
 
+import static org.jooq.impl.DSL.inline;
+import static org.jooq.impl.DSL.when;
+
 import java.sql.Date;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,6 +21,7 @@ import com.bakdata.conquery.sql.translate.query.interval.AnsiSqlIntervalPacker;
 import com.bakdata.conquery.sql.translate.query.interval.IntervalPackingContext;
 import com.bakdata.conquery.sql.translate.query.interval.IntervalPackingCteStep;
 import lombok.experimental.UtilityClass;
+import org.jooq.Condition;
 import org.jooq.Field;
 
 /** Builds date aggregation and inversion query-step graphs from connector IR. */
@@ -31,26 +36,29 @@ public class DateAggregationTranslator {
 			TranslatorDialect translatorDialect,
 			SqlNameGenerator nameGenerator
 	) {
-		SqlAggregationAction aggregationAction = switch (dateAggregationAction) {
-			case MERGE -> new MergeAggregateAction(joinedStep);
-			case INTERSECT -> new IntersectAggregationAction(joinedStep);
+		return switch (dateAggregationAction) {
+			case MERGE -> merge(joinedStep, carryThroughSelects, dateAggregationDates, translatorDialect, nameGenerator);
+			case INTERSECT -> intersect(joinedStep, carryThroughSelects, dateAggregationDates);
 			default -> throw new IllegalStateException("Unexpected date aggregation action: %s".formatted(dateAggregationAction));
 		};
+	}
 
+	private static QueryStep merge(
+			QueryStep joinedStep,
+			List<SqlSelect> carryThroughSelects,
+			DateAggregationDates dateAggregationDates,
+			TranslatorDialect translatorDialect,
+			SqlNameGenerator nameGenerator
+	) {
 		DateAggregationContext context = DateAggregationContext.builder()
-				.sqlAggregationAction(aggregationAction)
 				.carryThroughSelects(carryThroughSelects)
 				.dateAggregationDates(dateAggregationDates)
-				.dateAggregationTables(aggregationAction.tableNames(nameGenerator))
+				.dateAggregationTables(DateAggregationCteStep.createMergeTables(joinedStep, nameGenerator))
 				.ids(joinedStep.getQualifiedSelects().getIds())
 				.translatorDialect(translatorDialect)
 				.build();
 
-		QueryStep finalDateAggregationStep = convertSteps(joinedStep, aggregationAction.dateAggregationCtes(), context);
-		if (!aggregationAction.requiresIntervalPackingAfterwards()) {
-			return finalDateAggregationStep;
-		}
-
+		QueryStep finalDateAggregationStep = convertSteps(joinedStep, List.of(new IntermediateTableCte(), new MergeCte()), context);
 		Selects predecessorSelects = finalDateAggregationStep.getSelects();
 		SqlTables intervalPackingTables = IntervalPackingCteStep.createTables(
 				finalDateAggregationStep,
@@ -66,6 +74,31 @@ public class DateAggregationTranslator {
 				.build();
 
 		return AnsiSqlIntervalPacker.aggregateAsValidityDate(intervalPackingContext);
+	}
+
+	private static QueryStep intersect(
+			QueryStep joinedStep,
+			List<SqlSelect> carryThroughSelects,
+			DateAggregationDates dateAggregationDates
+	) {
+		Condition overlap = DateAggregationConditions.overlapCondition(dateAggregationDates);
+		Field<Date> rangeStart = when(overlap, FieldExpressions.greatest(dateAggregationDates.allStarts()))
+				.otherwise(inline(null, Date.class))
+				.as(DateAggregationCte.RANGE_START);
+		Field<Date> rangeEnd = when(overlap, FieldExpressions.least(dateAggregationDates.allEnds()))
+				.otherwise(inline(null, Date.class))
+				.as(DateAggregationCte.RANGE_END);
+		ColumnDateRange validityDate = ColumnDateRange.of(rangeStart, rangeEnd).asValidityDateRange(joinedStep.getCteName());
+
+		Selects selects = joinedStep.getSelects().toBuilder()
+				.validityDate(Optional.of(validityDate))
+				.clearSqlSelects()
+				.sqlSelects(carryThroughSelects)
+				.build();
+		List<Condition> conditions = new ArrayList<>(joinedStep.getConditions());
+		// Retain the former overlap/no-overlap union's filtering when the overlap predicate is UNKNOWN.
+		conditions.add(overlap.or(overlap.not()));
+		return joinedStep.toBuilder().selects(selects).conditions(conditions).build();
 	}
 
 	public static ColumnDateRange getAggregatedValidityDate(DateAggregationDates dateAggregationDates) {
@@ -91,7 +124,6 @@ public class DateAggregationTranslator {
 		Selects baseStepQualifiedSelects = baseStep.getQualifiedSelects();
 		SqlTables dateAggregationTables = DateAggregationCteStep.createInvertTables(baseStep, nameGenerator);
 		DateAggregationContext context = DateAggregationContext.builder()
-				.sqlAggregationAction(null)
 				.carryThroughSelects(baseStepQualifiedSelects.getSqlSelects())
 				.dateAggregationDates(dateAggregationDates)
 				.dateAggregationTables(dateAggregationTables)
@@ -99,7 +131,7 @@ public class DateAggregationTranslator {
 				.translatorDialect(translatorDialect)
 				.build();
 
-		return convertSteps(baseStep, DateAggregationCteStep.createInvertCtes(), context);
+		return convertSteps(baseStep, List.of(new RowNumberCte(), new InvertCte()), context);
 	}
 
 	private static QueryStep convertSteps(

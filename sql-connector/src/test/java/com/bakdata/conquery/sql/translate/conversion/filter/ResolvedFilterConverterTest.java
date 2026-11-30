@@ -226,13 +226,13 @@ class ResolvedFilterConverterTest {
 	}
 
 	@Test
-	void shouldFilterDistinctSumFromJoinedBranchWithoutRepeatingAggregation() {
+	void shouldFilterDistinctSumAfterConnectorGrouping() {
 		SqlFilters result = converter.convert(new BuiltInFilters.AggregationRange(
 				"distinct total", new SumAggregation(NUMBER_COLUMN, Optional.empty(), List.of(STRING_COLUMN)), NumberRange.closed(2, 8)
 		), CONTEXT);
 
-		assertTrue(result.getSelects().getAggregationSelects().isEmpty());
-		assertEquals("distinct_total-1-row_number_filtered", result.getSelects().getAdditionalPredecessor().orElseThrow().getCteName());
+		assertEquals(1, result.getSelects().getAggregationSelects().size());
+		assertTrue(result.getSelects().getAdditionalPredecessor().isEmpty());
 		assertEquals("(\"join_branches\".\"distinct_total-1\" >= 2 and \"join_branches\".\"distinct_total-1\" <= 8)", renderGroupFilter(result));
 	}
 

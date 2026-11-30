@@ -21,6 +21,10 @@ public final class ConceptIdMappingTableManager {
 
 	public void recreate(ConceptIdMappingTable mapping) {
 		delete(mapping.tableName());
+		create(mapping);
+	}
+
+	public void create(ConceptIdMappingTable mapping) {
 		List<Field<?>> fields = createTable(mapping);
 		insertMappings(mapping.tableName(), fields, mapping.rows());
 		createIndexes(mapping);

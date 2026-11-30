@@ -3,6 +3,7 @@ package com.bakdata.conquery.sql.translate.query.aggregation;
 import static org.jooq.impl.DSL.field;
 import static org.jooq.impl.DSL.name;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -52,8 +53,10 @@ class DateAggregationTranslatorTest {
 				new SqlNameGenerator(128)
 		);
 
-		assertEquals("joined-merge", result.getCteName());
-		assertTrue(result.isUnion());
+		assertEquals("joined", result.getCteName());
+		assertFalse(result.isUnion());
+		assertTrue(result.getSelects().getValidityDate().isPresent());
+		assertEquals(1, result.getConditions().size());
 	}
 
 	@Test

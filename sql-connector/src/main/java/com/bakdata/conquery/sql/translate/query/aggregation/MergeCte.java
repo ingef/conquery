@@ -1,41 +1,86 @@
 package com.bakdata.conquery.sql.translate.query.aggregation;
 
+import java.sql.Date;
 import java.util.List;
-import java.util.stream.Collectors;
+import java.util.Optional;
 
+import com.bakdata.conquery.sql.translate.ir.FieldExpressions;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
+import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
+import com.bakdata.conquery.sql.translate.ir.Selects;
+import org.jooq.Field;
 
-@Getter
-@RequiredArgsConstructor
 class MergeCte extends DateAggregationCte {
 
-	private final DateAggregationCteStep cteStep;
-
 	@Override
-	protected QueryStep convertStep(DateAggregationContext context, String predecessor, QueryStep previous) {
+	protected QueryStep.QueryStepBuilder convertStep(DateAggregationContext noOverlapContext, String noOverlapTable) {
 
-		SqlAggregationAction aggregationAction = context.getSqlAggregationAction();
-		List<QueryStep> noOverlapSteps = aggregationAction.getNoOverlapSelects(context);
-		QueryStep overlapStep = aggregationAction.getOverlapStep(context);
+		String joinedTable = noOverlapContext.getDateAggregationTables().getRootTable();
+		DateAggregationContext joinedContext = noOverlapContext.qualify(joinedTable);
 
-		List<QueryStep> unionSteps = noOverlapSteps.stream().map(MergeCte::createUnionStep).collect(Collectors.toList());
+		QueryStep overlapStep = createOverlapStep(joinedContext, joinedTable);
+		List<QueryStep> noOverlapBranches = noOverlapContext.getDateAggregationDates()
+																  .getValidityDates()
+																  .stream()
+																  .map(validityDate -> createNoOverlapBranch(validityDate, noOverlapContext, noOverlapTable))
+																  .toList();
+
+		// Only no_overlap is a QueryStep predecessor. It emits joined transitively, while the SELECT may safely reference both CTEs.
+		return overlapStep.toBuilder()
+						  .union(noOverlapBranches);
+	}
+
+	private static QueryStep createOverlapStep(DateAggregationContext context, String joinedTable) {
+
+		List<Field<Date>> allStarts = context.getDateAggregationDates().allStarts();
+		List<Field<Date>> allEnds = context.getDateAggregationDates().allEnds();
+
+		ColumnDateRange overlapValidityDate = ColumnDateRange.of(
+				FieldExpressions.least(allStarts).as(DateAggregationCte.RANGE_START),
+				FieldExpressions.greatest(allEnds).as(DateAggregationCte.RANGE_END)
+		).asValidityDateRange(joinedTable);
+
+		Selects overlapSelects = Selects.builder()
+										.ids(context.getIds())
+										.validityDate(Optional.of(overlapValidityDate))
+										.sqlSelects(context.getCarryThroughSelects())
+										.build();
 
 		return QueryStep.builder()
-						.cteName(context.getDateAggregationTables().cteName(getCteStep()))
-						.selects(overlapStep.getQualifiedSelects())
-						.fromTable(QueryStep.toTableLike(predecessor))
-						.union(unionSteps)
-						.predecessors(List.of(previous))
+						.selects(overlapSelects)
+						.fromTable(QueryStep.toTableLike(joinedTable))
+						.conditions(List.of(DateAggregationConditions.overlapCondition(context.getDateAggregationDates())))
 						.build();
 	}
 
-	private static QueryStep createUnionStep(QueryStep noOverlapStep) {
+	private static QueryStep createNoOverlapBranch(
+			ColumnDateRange validityDate,
+			DateAggregationContext context,
+			String noOverlapTable
+	) {
+
+		Field<Date> start = validityDate.getStart();
+		ColumnDateRange selectedValidityDate = ColumnDateRange.of(
+				start.as(DateAggregationCte.RANGE_START),
+				validityDate.getEnd().as(DateAggregationCte.RANGE_END)
+		);
+
+		Selects selects = Selects.builder()
+								 .ids(context.getIds())
+								 .validityDate(Optional.of(selectedValidityDate))
+								 .sqlSelects(context.getCarryThroughSelects())
+								 .build();
+
 		return QueryStep.builder()
-						.selects(noOverlapStep.getQualifiedSelects())
-						.fromTable(QueryStep.toTableLike(noOverlapStep.getCteName()))
+						.selects(selects)
+						.fromTable(QueryStep.toTableLike(noOverlapTable))
+						.conditions(List.of(start.isNotNull()))
 						.build();
+	}
+
+	@Override
+	public DateAggregationCteStep getCteStep() {
+		return DateAggregationCteStep.MERGE;
 	}
 
 }

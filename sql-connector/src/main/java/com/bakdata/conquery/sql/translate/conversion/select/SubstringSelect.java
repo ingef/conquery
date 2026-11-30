@@ -16,6 +16,14 @@ import org.jooq.Field;
 public class SubstringSelect {
 
 	public static SingleColumnSqlSelect getSubstringSelect(ResolvedColumn column, Optional<SubstringRange> substringRange, String rootTable, String alias) {
+		Field<String> field = getSubstringField(column, substringRange, rootTable);
+		if (alias != null) {
+			field = field.as(name(alias));
+		}
+		return new FieldWrapper<>(field, column.physicalName());
+	}
+
+	static Field<String> getSubstringField(ResolvedColumn column, Optional<SubstringRange> substringRange, String rootTable) {
 		Field<String> field = field(name(rootTable, column.physicalName()), String.class);
 		if (substringRange.isPresent()) {
 			SubstringRange range = substringRange.get();
@@ -26,9 +34,6 @@ public class SubstringSelect {
 				field = substring(field, 1 + range.startInclusive(), range.endExclusive().get() - range.startInclusive());
 			}
 		}
-		if (alias != null) {
-			field = field.as(name(alias));
-		}
-		return new FieldWrapper<>(field, column.physicalName());
+		return field;
 	}
 }

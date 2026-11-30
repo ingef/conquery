@@ -1,57 +1,51 @@
 
 package com.bakdata.conquery.sql.translate.query.aggregation;
 
-import java.sql.Date;
+import java.util.Collection;
 import java.util.List;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
-import com.bakdata.conquery.sql.translate.ir.FieldExpressions;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
 import org.jooq.Condition;
-import org.jooq.Field;
 
-@Getter
-@RequiredArgsConstructor
+/**
+ * Collects joined rows whose validity-date ranges do not overlap into the shared no_overlap CTE.
+ * <p>
+ * This intermediate step is only necessary for MERGE: {@link MergeCte} reads it once and emits each non-null input range in a separate
+ * UNION ALL branch before interval packing. Overlapping rows are handled directly by {@link MergeCte}.
+ * INTERSECT calculates its result in the joined step and therefore does not use this CTE.
+ */
 class IntermediateTableCte extends DateAggregationCte {
 
-	private final DateAggregationCteStep cteStep;
-
 	@Override
-	protected QueryStep convertStep(DateAggregationContext context, String predecessor, QueryStep previous) {
+	protected QueryStep.QueryStepBuilder convertStep(DateAggregationContext context, String predecessor) {
 
-
-		List<SqlSelect> intermediateTableSelects = context.getSqlAggregationAction().getIntermediateTableSelects(
-				context.getDateAggregationDates(),
-				context.getCarryThroughSelects()
-		);
+		List<SqlSelect> intermediateTableSelects = Stream.of(
+													  context.getDateAggregationDates().allStartsAndEnds(),
+													  context.getCarryThroughSelects()
+											  )
+											  .flatMap(Collection::stream)
+											  .collect(Collectors.toList());
 		Selects selects = Selects.builder()
 								 .ids(context.getIds())
 								 .sqlSelects(intermediateTableSelects)
 								 .build();
 
 		DateAggregationDates dateAggregationDates = context.getDateAggregationDates();
-		List<Field<Date>> allStarts = dateAggregationDates.allStarts();
-		List<Field<Date>> allEnds = dateAggregationDates.allEnds();
-
-		Condition startBeforeEnd = FieldExpressions.greatest(allStarts).lessThan(FieldExpressions.least(allEnds));
-
-		Condition startIsNull = allStarts.stream()
-										 .map(Field::isNull)
-										 .reduce(Condition::or)
-										 .orElseThrow();
-
-		Condition intermediateTableCondition = startIsNull.orNot(startBeforeEnd);
+		Condition intermediateTableCondition = DateAggregationConditions.overlapCondition(dateAggregationDates).not();
 
 		return QueryStep.builder()
-						.cteName(context.getDateAggregationTables().cteName(getCteStep()))
 						.selects(selects)
 						.fromTable(QueryStep.toTableLike(predecessor))
-						.conditions(List.of(intermediateTableCondition))
-						.predecessors(List.of(previous))
-						.build();
+						.conditions(List.of(intermediateTableCondition));
+	}
+
+	@Override
+	public DateAggregationCteStep getCteStep() {
+		return DateAggregationCteStep.INTERMEDIATE_TABLE;
 	}
 
 }

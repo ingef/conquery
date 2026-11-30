@@ -31,6 +31,7 @@ public class SqlNameGenerator {
 	private int andCount;
 	private int orCount;
 	private int reusableStepCount;
+	private int intermediateColumnCount;
 
 	/** Creates a unique, length-constrained name for a reusable query-source step. */
 	public String reusableStepName(String baseName) {
@@ -40,6 +41,17 @@ public class SqlNameGenerator {
 				? baseName.substring(baseName.length() - baseLength)
 				: baseName;
 		return truncatedBase + suffix;
+	}
+
+	/** Names a column used within a query without exceeding the dialect's identifier limit. */
+	public String intermediateColumnName(String operationAlias, String role) {
+		final String candidate = "%s-%s".formatted(operationAlias, role);
+		if (candidate.length() <= nameMaxLength) {
+			return candidate;
+		}
+
+		// Distinct operation aliases can share a suffix after truncation.
+		return ensureValidLength("%s-%d".formatted(candidate, ++intermediateColumnCount));
 	}
 
 	public String cteStepName(CteStep cteStep, String nodeLabel) {
