@@ -50,6 +50,7 @@ public class PostgreSqlIntervalPacker implements IntervalPacker {
 						.cteName(context.getTables().cteName(IntervalPackingCteStep.INTERVAL_COMPLETE))
 						.selects(selectsBuilder.build())
 						.fromTable(QueryStep.toTableLike(sourceTableName))
+						.conditions(context.getConditions())
 						.groupBy(ids.toFields())
 						.predecessors(Optional.ofNullable(context.getPredecessor()).stream().toList())
 						.build();
