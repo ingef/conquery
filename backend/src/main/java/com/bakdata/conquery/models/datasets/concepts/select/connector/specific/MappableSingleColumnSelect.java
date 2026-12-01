@@ -78,21 +78,24 @@ public abstract class MappableSingleColumnSelect extends SingleColumnSelect {
 			Range.IntegerRange substringRange,
 			SelectContext<ConnectorSqlTables> selectContext
 	) {
-		Field<String> field = field(name(selectContext.getTables().getRootTable(), column.getName()), String.class);
+		final Field<String> field = field(name(selectContext.getTables().getRootTable(), column.getName()), String.class);
+		return getSubstringField(field, substringRange);
+	}
 
-		if (substringRange != null && !substringRange.isAll()) {
-			if (substringRange.isAtLeast()) {
-				field = substring(field, 1 + substringRange.getMin());
-			}
-			else if (substringRange.isAtMost()) {
-				field = substring(field, 1, substringRange.getMax());
-			}
-			else {
-				field = substring(field, 1 + substringRange.getMin(), substringRange.getMax() - substringRange.getMin());
-			}
+	public static Field<String> getSubstringField(Field<String> field, Range.IntegerRange substringRange) {
+		if (substringRange == null || substringRange.isAll()) {
+			return field;
 		}
 
-		return field;
+		if (substringRange.isAtLeast()) {
+			return substring(field, 1 + substringRange.getMin());
+		}
+
+		if (substringRange.isAtMost()) {
+			return substring(field, 1, substringRange.getMax());
+		}
+
+		return substring(field, 1 + substringRange.getMin(), substringRange.getMax() - substringRange.getMin());
 	}
 
 	@Override
