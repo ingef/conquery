@@ -81,6 +81,8 @@ class ValueSelectUtil {
 		else {
 			orderByFields.addAll(ids.toFields());
 		}
+		// Resolve equal-date rows consistently with the local FIRST/LAST fixture expectations.
+		orderByFields.add(rootField.desc());
 
 		return new FieldWrapper<>(
 				rowNumber().over(PartitioningUtil.partitionBy(ids, additionalPartitioningFields).orderBy(orderByFields))
