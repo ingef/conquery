@@ -28,14 +28,14 @@
           "name": "connector",
           "table": "table",
           "validityDates": {
-            "name": "datum",
-            "column": "table.datum"
+            "name": "date",
+            "column": "table.date"
           },
           "selects": [
             {
               "name": "select",
               "type": "QUARTERS_IN_YEAR",
-              "column": "table.behandlungsdatum"
+              "column": "table.value"
             }
           ]
         }
@@ -53,11 +53,11 @@
         },
         "columns": [
           {
-            "name": "behandlungsdatum",
+            "name": "value",
             "type": "DATE"
           },
           {
-            "name": "datum",
+            "name": "date",
             "type": "DATE"
           }
         ]
