@@ -13,7 +13,7 @@
 						</div>
 						<div class="form-group col-md-6">
 							<label for="news-id">ID:</label>
-							<input id="news-id" data-test-id="news-id" class="form-control text-monospace" pattern="[a-z0-9_-]+" required maxlength="100">
+							<input id="news-id" data-test-id="news-id" class="form-control text-monospace" pattern="[a-z0-9_\-]+" required maxlength="100">
 							<small class="form-text text-muted">Generated from the title until edited. Allowed characters: a-z, 0-9, underscore, and hyphen. Maximum 100 characters.</small>
 						</div>
 					</div>
@@ -182,17 +182,6 @@
 			datasetInput.setAttribute('aria-expanded', String(show));
 		}
 
-		function validateNewsId() {
-			const id = newsId.value.trim();
-			if (id.length > 100) {
-				newsId.setCustomValidity('ID must not exceed 100 characters');
-				return false;
-			} else {
-				newsId.setCustomValidity('');
-				return true;
-			}
-		}
-
 		function validateNewsLink() {
 			const value = newsLink.value.trim();
 			newsLink.setCustomValidity('');
@@ -212,6 +201,7 @@
 		function resetNewsForm() {
 			newsForm.reset();
 			newsIdEdited = false;
+			newsId.classList.remove('news-id-truncated');
 			selectedDatasets = [];
 			newsDate.value = localDateString(new Date());
 			renderSelectedDatasets();
@@ -222,7 +212,6 @@
 			event.preventDefault();
 			if (datasetInput.value.trim()) addDataset(datasetInput.value);
 			validateNewsLink();
-			validateNewsId();
 			if (!newsForm.reportValidity()) return;
 
 			const submitButton = document.getElementById('news-submit');
@@ -381,9 +370,16 @@
 		}
 
 		newsTitle.addEventListener('input', function () {
-			if (!newsIdEdited) newsId.value = slugifyTitle(newsTitle.value);
+			if (newsIdEdited) return;
+
+			const slug = slugifyTitle(newsTitle.value);
+			newsId.value = slug.slice(0, newsId.maxLength);
+			newsId.classList.toggle('news-id-truncated', slug.length > newsId.maxLength);
 		});
-		newsId.addEventListener('input', function () { newsIdEdited = true; });
+		newsId.addEventListener('input', function () {
+			newsIdEdited = true;
+			newsId.classList.remove('news-id-truncated');
+		});
 		newsLink.addEventListener('input', validateNewsLink);
 		datasetInput.addEventListener('focus', renderDatasetSuggestions);
 		datasetInput.addEventListener('input', renderDatasetSuggestions);

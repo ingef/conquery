@@ -116,7 +116,9 @@ class AdminNewsResourceTest {
 				.post(Entity.entity(newsJson(NEWS_ITEM), MediaType.APPLICATION_JSON_TYPE))) {
 			assertThat(response.getStatus()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
 			assertThat(response.getMediaType()).isEqualTo(MediaType.APPLICATION_JSON_TYPE);
-			assertThat(response.readEntity(String.class)).contains("Item with id release-1 already exists");
+			JsonNode body = response.readEntity(JsonNode.class);
+			assertThat(body.get("code").asInt()).isEqualTo(Response.Status.BAD_REQUEST.getStatusCode());
+			assertThat(body.get("message").asText()).contains("Item with id release-1 already exists");
 		}
 	}
 

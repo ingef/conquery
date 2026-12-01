@@ -29,6 +29,9 @@ context("Admin UI News", () => {
     cy.get('[data-test-id="news-description"]').type("First line{enter}Second line");
     cy.get('[data-test-id="news-link"]').type("https://example.com/news");
 
+    cy.get('[data-test-id="news-dataset-input"]').focus();
+    cy.contains('[data-test-id="news-dataset-suggestion"]', datasetId).click();
+    cy.get('[data-test-id="news-dataset-token"]').should("contain.text", datasetId);
     cy.get('[data-test-id="news-dataset-input"]').type("custom-dataset{enter}");
     cy.get('[data-test-id="news-add-all-datasets"]').click();
     cy.get('[data-test-id="news-dataset-token"]').should("contain.text", datasetId);
@@ -46,6 +49,18 @@ context("Admin UI News", () => {
       .and("contain.text", datasetId)
       .and("contain.text", "custom-dataset");
 
+    cy.get('[data-test-id="news-title"]').type("Duplicate Cypress News");
+    cy.get('[data-test-id="news-id"]').clear().type(customNewsId);
+    cy.get('[data-test-id="news-description"]').type("Duplicate news draft");
+    cy.get('[data-test-id="create-news-btn"]').click();
+    cy.get('[data-test-id="toast"].show .toast-body')
+      .contains(`Item with id ${customNewsId} already exist`)
+      .should("be.visible");
+    cy.get('[data-test-id="news-id"]').should("have.value", customNewsId);
+    cy.get('[data-test-id="news-description"]').should("have.value", "Duplicate news draft");
+    cy.get(`[data-test-id="news-row-${customNewsId}"]`).should("have.length", 1);
+
+    visitAdminUI("news");
     cy.get('[data-test-id="news-title"]').type(olderTitle);
     cy.get('[data-test-id="news-id"]').should("have.value", olderNewsId);
     cy.get('[data-test-id="news-description"]').type("Older news item");

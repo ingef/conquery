@@ -36,3 +36,7 @@ h3 {
     min-width: 18rem;
     white-space: pre-wrap;
 }
+
+.form-control.news-id-truncated {
+    box-shadow: 0 0 0.4rem rgba(255, 193, 7, 0.65);
+}
