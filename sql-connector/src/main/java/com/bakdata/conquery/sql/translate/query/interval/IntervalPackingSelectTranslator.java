@@ -15,6 +15,7 @@ import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import lombok.experimental.UtilityClass;
+import org.jooq.Condition;
 
 /** Builds the side branch that aggregates interval-based select expressions. */
 @UtilityClass
@@ -25,6 +26,18 @@ public class IntervalPackingSelectTranslator {
 			String sourceTable,
 			SqlIdColumns ids,
 			ColumnDateRange dateRange,
+			TranslatorDialect dialect,
+			SqlNameGenerator nameGenerator
+	) {
+		return prepareArbitrarySelect(label, sourceTable, ids, dateRange, List.of(), dialect, nameGenerator);
+	}
+
+	public static IntervalPackingSelectPreparation prepareArbitrarySelect(
+			String label,
+			String sourceTable,
+			SqlIdColumns ids,
+			ColumnDateRange dateRange,
+			List<Condition> inputConditions,
 			TranslatorDialect dialect,
 			SqlNameGenerator nameGenerator
 	) {
@@ -46,6 +59,7 @@ public class IntervalPackingSelectTranslator {
 				.ids(ids.qualify(sourceTable))
 				.daterange(dateRange.qualify(sourceTable))
 				.tables(tables)
+				.inputConditions(inputConditions)
 				.build();
 		QueryStep predecessor = AnsiSqlIntervalPacker.aggregateAsArbitrarySelect(intervalPackingContext);
 		ColumnDateRange qualifiedDateRange = dateRange.qualify(tables.getPredecessor(ConceptCteStep.INTERVAL_PACKING_SELECTS));
