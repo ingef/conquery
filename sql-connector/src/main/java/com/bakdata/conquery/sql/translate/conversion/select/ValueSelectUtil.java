@@ -69,6 +69,7 @@ class ValueSelectUtil {
 		else {
 			orderBy.addAll(ids.toFields());
 		}
+		orderBy.add(rootField.desc());
 		return new FieldWrapper<>(
 				rowNumber().over(PartitioningUtil.partitionBy(ids, stratificationFields).orderBy(orderBy))
 						.as(context.nameGenerator().intermediateColumnName(alias, "row-number")),
