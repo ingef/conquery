@@ -1,0 +1,95 @@
+{
+  "type": "QUERY_TEST",
+  "label": "VALUE_CONSTELLATIONS Test",
+  "sqlSpec": {
+    "isEnabled": false,
+    "supportedDialects": []
+  },
+  "expectedCsv": "tests/aggregator/VALUE_CONSTELLATIONS/expected.csv",
+  "query": {
+    "type": "CONCEPT_QUERY",
+    "root": {
+      "type": "DATE_RESTRICTION",
+      "dateRange": {
+        "min": "2017-01-01",
+        "max": "2017-12-31"
+      },
+      "child": {
+        "type": "CONCEPT",
+        "ids": [
+          "concept"
+        ],
+        "tables": [
+          {
+            "id": "concept.connector",
+            "selects": [
+              "concept.connector.first",
+              "concept.connector.last-substring",
+              "concept.connector.random-substring",
+              "concept.connector.event-duration"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "concepts": [
+    {
+      "name": "concept",
+      "type": "TREE",
+      "connectors": [
+        {
+          "name": "connector",
+          "table": "table",
+          "selects": [
+            {
+              "type": "FIRST",
+              "name": "first",
+              "column": "table.value"
+            },
+            {
+              "type": "LAST",
+              "name": "last-substring",
+              "column": "table.value",
+              "substringRange": {
+                "min": 2,
+                "max": 4
+              }
+            },
+            {
+              "type": "RANDOM",
+              "name": "random-substring",
+              "column": "table.value",
+              "substringRange": {
+                "min": 2,
+                "max": 4
+              }
+            },
+            {
+              "type": "EVENT_DURATION_SUM",
+              "name": "event-duration"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "content": {
+    "tables": [
+      {
+        "csv": "tests/aggregator/VALUE_CONSTELLATIONS/content.csv",
+        "name": "table",
+        "primaryColumn": {
+          "name": "pid",
+          "type": "STRING"
+        },
+        "columns": [
+          {
+            "name": "value",
+            "type": "STRING"
+          }
+        ]
+      }
+    ]
+  }
+}
