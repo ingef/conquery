@@ -14,6 +14,7 @@ import com.bakdata.conquery.sql.conversion.model.SqlTables;
 import com.bakdata.conquery.sql.conversion.model.select.SqlSelect;
 import lombok.Builder;
 import lombok.Value;
+import org.jooq.Condition;
 
 @Value
 @Builder
@@ -39,6 +40,12 @@ public class IntervalPackingContext implements Context {
 	 */
 	@Builder.Default
 	List<SqlSelect> carryThroughSelects = Collections.emptyList();
+
+	/**
+	 * Conditions that are applied to the first interval-packing step only.
+	 */
+	@Builder.Default
+	List<Condition> conditions = Collections.emptyList();
 
 	@Nullable
 	ConversionContext conversionContext;

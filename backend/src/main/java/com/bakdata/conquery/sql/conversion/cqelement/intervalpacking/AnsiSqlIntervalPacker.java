@@ -61,6 +61,7 @@ public class AnsiSqlIntervalPacker implements IntervalPacker {
 						.cteName(context.getTables().cteName(IntervalPackingCteStep.PREVIOUS_END))
 						.selects(previousEndSelects)
 						.fromTable(QueryStep.toTableLike(sourceTableName))
+						.conditions(context.getConditions())
 						.predecessors(Optional.ofNullable(context.getPredecessor()).stream().toList())
 						.build();
 	}
