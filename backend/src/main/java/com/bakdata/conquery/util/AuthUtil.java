@@ -2,6 +2,7 @@ package com.bakdata.conquery.util;
 
 import com.bakdata.conquery.io.storage.MetaStorage;
 import com.bakdata.conquery.models.auth.entities.User;
+import com.bakdata.conquery.models.execution.ManagedExecution;
 import com.bakdata.conquery.models.forms.configs.FormConfig;
 import com.bakdata.conquery.models.identifiable.ids.specific.ManagedExecutionId;
 import com.bakdata.conquery.models.query.ExecutionManager;
@@ -34,7 +35,8 @@ public class AuthUtil {
 		// Remove executions
 		int countExecs = 0;
 		for (ManagedExecutionId exec : storage.getAllExecutionIds().toList()) {
-			if (!user.isOwner(exec)) {
+			final ManagedExecution execution = exec.get();
+			if (execution == null || !user.isOwner(execution)) {
 				continue;
 			}
 			log.trace("Cleaning execution '{}' for user '{}'", exec, user.getId());
