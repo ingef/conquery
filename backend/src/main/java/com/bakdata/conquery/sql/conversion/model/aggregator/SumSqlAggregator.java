@@ -36,8 +36,8 @@ import org.jooq.Field;
  * {@link SumSelect#getSubtractColumn()}.
  * <p>
  * Conversion of a {@link SumSelect} with {@link SumSelect#getDistinctByColumn()} assigns a row number in the
- * {@link ConceptCteStep#PREPROCESSING} CTE. The row number is partitioned by the entity IDs and distinct-by columns. The aggregation then only sums values
- * from the first row in each partition.
+ * {@link ConceptCteStep#PREPROCESSING} CTE. The row number is partitioned by the entity IDs and distinct-by columns. The aggregation then only sums the value
+ * or difference from the first row in each partition.
  *
  * <pre>
  *  The two stages used for a distinct sum
@@ -90,7 +90,7 @@ public class SumSqlAggregator<RANGE extends IRange<? extends Number, ?>> impleme
 
 		if (!distinctByColumns.isEmpty()) {
 			SqlIdColumns ids = selectContext.getPreprocessingIds();
-			sumAggregationSelect = createDistinctSumAggregationSelect(sumColumn, distinctByColumns, alias, ids, tables);
+			sumAggregationSelect = createDistinctSumAggregationSelect(sumColumn, subtractColumn, distinctByColumns, alias, ids, tables);
 			ExtractingSqlSelect<BigDecimal> finalSelect = createFinalSelect(sumAggregationSelect, tables);
 			return ConnectorSqlSelects.builder()
 									  .preprocessingSelects(sumAggregationSelect.getRootSelects())
@@ -111,6 +111,7 @@ public class SumSqlAggregator<RANGE extends IRange<? extends Number, ?>> impleme
 
 	private CommonAggregationSelect<BigDecimal> createDistinctSumAggregationSelect(
 			Column sumColumn,
+			Column subtractColumn,
 			List<Column> distinctByColumns,
 			String alias,
 			SqlIdColumns ids,
@@ -137,7 +138,21 @@ public class SumSqlAggregator<RANGE extends IRange<? extends Number, ?>> impleme
 		String preprocessingCte = tables.cteName(ConceptCteStep.PREPROCESSING);
 		Field<? extends Number> qualifiedRootSelect = rootSelect.qualify(preprocessingCte).select();
 		Field<Integer> qualifiedRowNumber = rowNumber.qualify(preprocessingCte).select();
-		Field<? extends Number> sumValue = coalesce(qualifiedRootSelect, inline(0));
+		final Field<? extends Number> sumValue;
+		if (subtractColumn != null) {
+			final ExtractingSqlSelect<? extends Number> subtractColumnRootSelect = new ExtractingSqlSelect<>(
+					tables.getRootTable(),
+					subtractColumn.getName(),
+					numberClass
+			);
+			preprocessingSelects.add(subtractColumnRootSelect);
+
+			final Field<? extends Number> subtractField = subtractColumnRootSelect.qualify(preprocessingCte).select();
+			sumValue = createNullSafeDifference(qualifiedRootSelect, subtractField);
+		}
+		else {
+			sumValue = coalesce(qualifiedRootSelect, inline(0));
+		}
 		Field<? extends Number> distinctSumValue = when(qualifiedRowNumber.eq(inline(1)), sumValue);
 		FieldWrapper<BigDecimal> sumGroupBy = new FieldWrapper<>(sum(distinctSumValue).as(alias));
 
@@ -177,11 +192,7 @@ public class SumSqlAggregator<RANGE extends IRange<? extends Number, ?>> impleme
 			Field<? extends Number> subtractField = subtractColumnRootSelect.qualify(preprocessingCte).select();
 
 
-			// This expression ensures that if there's any non-null field, we get a 0. But if there's only nulls we get a null:
-			// COALESCE would always result in 0 which is undesired to differentiate between missing-values and 0 sums.
-			Field<? extends Number> zeroIfAnyNonNull = coalesce(sumField.multiply(0), subtractField.multiply(0));
-
-			sumGroupBy = new FieldWrapper<>(sum(coalesce(sumField, zeroIfAnyNonNull).minus(coalesce(subtractField, zeroIfAnyNonNull))).as(alias),
+			sumGroupBy = new FieldWrapper<>(sum(createNullSafeDifference(sumField, subtractField)).as(alias),
 											sumColumn.getName(),
 											subtractColumn.getName()
 			);
@@ -194,6 +205,15 @@ public class SumSqlAggregator<RANGE extends IRange<? extends Number, ?>> impleme
 									  .rootSelects(preprocessingSelects)
 									  .groupBy(sumGroupBy)
 									  .build();
+	}
+
+	private static Field<? extends Number> createNullSafeDifference(
+			Field<? extends Number> sumField,
+			Field<? extends Number> subtractField
+	) {
+		// If either field is non-null, missing values contribute zero. If both fields are null, the difference remains null.
+		final Field<? extends Number> zeroIfAnyNonNull = coalesce(sumField.multiply(0), subtractField.multiply(0));
+		return coalesce(sumField, zeroIfAnyNonNull).minus(coalesce(subtractField, zeroIfAnyNonNull));
 	}
 
 	@Override
@@ -210,7 +230,7 @@ public class SumSqlAggregator<RANGE extends IRange<? extends Number, ?>> impleme
 
 		if (!distinctByColumns.isEmpty()) {
 			sumAggregationSelect =
-					createDistinctSumAggregationSelect(sumColumn, distinctByColumns, alias, filterContext.getPreprocessingIds(), tables);
+					createDistinctSumAggregationSelect(sumColumn, subtractColumn, distinctByColumns, alias, filterContext.getPreprocessingIds(), tables);
 			selects = ConnectorSqlSelects.builder()
 										 .preprocessingSelects(sumAggregationSelect.getRootSelects())
 										 .aggregationSelect(sumAggregationSelect.getGroupBy())
