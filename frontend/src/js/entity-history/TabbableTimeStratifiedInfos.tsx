@@ -5,9 +5,8 @@ import { tv } from "tailwind-variants";
 import type { TimeStratifiedInfo } from "../api/types";
 import { Tab, TabList, Tabs } from "../ui-components/Tabs";
 
+import { TimeStratifiedCategoricalChart } from "./TimeStratifiedCategoricalChart";
 import { TimeStratifiedChart } from "./TimeStratifiedChart";
-import { TimeStratifiedConceptChart } from "./TimeStratifiedConceptChart";
-import { TimeStratifiedTextChart } from "./TimeStratifiedTextChart";
 import { isConceptColumn, isMoneyColumn } from "./timeline/util/util";
 
 const container = tv({
@@ -23,7 +22,7 @@ export const TabbableTimeStratifiedInfos = ({
   const [activeTab, setActiveTab] = useState(infos[0].label);
 
   const { data, type } = useMemo(() => {
-    let infoType: "money" | "concept" | "text" = "money";
+    let infoType: "money" | "categorical" = "money";
     let infoData = infos.find((info) => info.label === activeTab);
 
     if (infoData?.columns.some((c) => isMoneyColumn(c))) {
@@ -39,13 +38,13 @@ export const TabbableTimeStratifiedInfos = ({
         columns: columns ?? [],
       };
     } else if (infoData?.columns.some(isConceptColumn)) {
-      infoType = "concept";
+      infoType = "categorical";
     } else if (
       infoData?.columns.some(
         (column) => column.type === "STRING" || column.type === "LIST[STRING]",
       )
     ) {
-      infoType = "text";
+      infoType = "categorical";
     }
 
     return { data: infoData, type: infoType };
@@ -65,11 +64,8 @@ export const TabbableTimeStratifiedInfos = ({
       {data && type === "money" && (
         <TimeStratifiedChart timeStratifiedInfo={data} />
       )}
-      {data && type === "concept" && (
-        <TimeStratifiedConceptChart timeStratifiedInfo={data} />
-      )}
-      {data && type === "text" && (
-        <TimeStratifiedTextChart timeStratifiedInfo={data} />
+      {data && type === "categorical" && (
+        <TimeStratifiedCategoricalChart timeStratifiedInfo={data} />
       )}
     </div>
   );
