@@ -26,5 +26,6 @@ jobs:
           distribution: temurin
           java-version: 21
           cache: maven
+          cache-read-only: true
       - name: Check Java source hygiene
         run: mvn -B -ntp spotless:check
