@@ -110,8 +110,7 @@ public class QuartersInYearSqlAggregator implements
 				when(
 						date.isNotNull(),
 						denseRank
-				).as(alias),
-				column.getName()
+				).as(alias)
 		);
 
 		String preprocessingCte = tables.cteName(ConceptCteStep.PREPROCESSING);

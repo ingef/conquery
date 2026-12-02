@@ -26,9 +26,8 @@ public class PartitioningUtil {
 
 	public static FieldWrapper<Integer> rowNumber(SqlIdColumns ids, Collection<? extends Field<?>> additionalFields, String alias) {
 		final List<Field<?>> partitioningFields = partitioningFields(ids, additionalFields);
-		final String[] requiredColumns = partitioningFields.stream().map(Field::getName).toArray(String[]::new);
 
-		return new FieldWrapper<>(DSL.rowNumber().over(DSL.partitionBy(partitioningFields)).as(alias), requiredColumns);
+		return new FieldWrapper<>(DSL.rowNumber().over(DSL.partitionBy(partitioningFields)).as(alias));
 	}
 
 	private static List<Field<?>> partitioningFields(SqlIdColumns ids, Collection<? extends Field<?>> additionalFields) {

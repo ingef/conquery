@@ -42,7 +42,7 @@ public class CountQuartersSqlAggregator implements SelectConverter<CountQuarters
 
 		Field<Date> qualifiedRootSelect = rootSelect.qualify(tables.cteName(ConceptCteStep.PREPROCESSING)).select();
 		FieldWrapper<Integer> countQuartersAggregation =
-				new FieldWrapper<>(DSL.nullif(DSL.countDistinct(functionProvider.yearQuarter(qualifiedRootSelect)), 0).as(alias), countColumn.getName());
+				new FieldWrapper<>(DSL.nullif(DSL.countDistinct(functionProvider.yearQuarter(qualifiedRootSelect)), 0).as(alias));
 
 		return CommonAggregationSelect.<Integer>builder().rootSelect(rootSelect).groupBy(countQuartersAggregation).build();
 	}

@@ -61,14 +61,6 @@ public class ColumnDateRange implements SqlSelect {
 		);
 	}
 
-	@Override
-	public List<String> requiredColumns() {
-		return toFields().stream()
-				.map(Field::getName)
-				.distinct()
-				.toList();
-	}
-
 	public ColumnDateRange as(String alias) {
 		return new ColumnDateRange(
 				start.as(alias + START_SUFFIX),

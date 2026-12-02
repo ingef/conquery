@@ -67,7 +67,7 @@ public abstract class MappableSingleColumnSelect extends SingleColumnSelect {
 			field = field.as(name(alias));
 		}
 
-		return new FieldWrapper<>(field, column.getName());
+		return new FieldWrapper<>(field);
 	}
 
 	/**

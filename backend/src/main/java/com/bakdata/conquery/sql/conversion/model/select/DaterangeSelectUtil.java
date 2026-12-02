@@ -90,19 +90,6 @@ public class DaterangeSelectUtil {
 								  .build();
 	}
 
-	/**
-	 * Aggregates the daterange of a corresponding {@link DaterangeSelectOrFilter} and applies the respective converted aggregation via
-	 * {@link IntervalPackingSelectsCte}s using additional predecessor tables. Finally, the filter condition is created.
-	 */
-	public static SqlFilters createForFilter(
-			DaterangeSelectOrFilter filter,
-			AggregationFunction aggregationFunction,
-			Function<Field<?>, WhereCondition> filterFunction,
-			FilterContext<?> context
-	) {
-		return createForFilter(filter, List.of(), aggregationFunction, filterFunction, context);
-	}
-
 	public static SqlFilters createForFilter(
 			DaterangeSelectOrFilter filter,
 			List<Column> distinctByColumns,

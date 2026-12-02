@@ -27,7 +27,7 @@ import org.jooq.SQLDialect;
 @Slf4j
 public class ClickhouseDialectBundle implements DialectBundle {
 
-	private final SqlFunctionProvider functionProvider;
+	private final ClickhouseFunctionProvider functionProvider;
 	private final IntervalPacker intervalPacker;
 	private final SqlDateAggregator dateAggregator;
 
@@ -64,7 +64,7 @@ public class ClickhouseDialectBundle implements DialectBundle {
 
 	@Override
 	public StratificationFunctions getStratificationFunctions() {
-		return new ClickhouseStratificationFunctions(getFunctionProvider());
+		return this.functionProvider;
 	}
 
 	@Override

@@ -28,9 +28,7 @@ public class ClickhouseDistinctSelectConverter implements SelectConverter<Distin
 		SingleColumnSqlSelect qualified = preprocessingSelect.qualify(preprocessingTable);
 
 		FieldWrapper<?> grouped =
-				new FieldWrapper<>(field("arrayFilter(x -> x <> '' and x is not null, groupUniqArray({0}))", Object.class, qualified.select()).as(alias),
-								   qualified.select().getName()
-				);
+				new FieldWrapper<>(field("arrayFilter(x -> x <> '' and x is not null, groupUniqArray({0}))", Object.class, qualified.select()).as(alias));
 
 		SingleColumnSqlSelect finalSelect = grouped.qualify(tables.cteName(ConceptCteStep.AGGREGATION_SELECT));
 
