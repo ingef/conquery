@@ -160,7 +160,11 @@ export const TimeStratifiedCategoricalChart = ({
       <div />
       {values.map((value) => (
         <TooltipTrigger key={value.key}>
-          <TooltipTarget as={ConceptBubble} excludeFromTabOrder>
+          <TooltipTarget
+            as={ConceptBubble}
+            className="max-w-[25vh] text-center wrap-anywhere"
+            excludeFromTabOrder
+          >
             {value.label}
           </TooltipTarget>
           <Tooltip>{value.tooltip}</Tooltip>

@@ -10,7 +10,7 @@ import { TimeStratifiedChart } from "./TimeStratifiedChart";
 import { isConceptColumn, isMoneyColumn } from "./timeline/util/util";
 
 const container = tv({
-  base: ["self-start", "flex flex-col items-end", "overflow-x-hidden"],
+  base: ["self-start", "flex flex-col items-start", "overflow-x-hidden"],
 });
 
 export const TabbableTimeStratifiedInfos = ({

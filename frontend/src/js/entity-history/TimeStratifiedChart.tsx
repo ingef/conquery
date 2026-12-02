@@ -34,7 +34,7 @@ ChartJS.register(
 );
 
 const chartContainer = tv({
-  base: ["flex justify-end", "h-[190px]", "w-full"],
+  base: ["flex justify-start", "h-[190px]", "w-full"],
 });
 
 export function hexToRgbA(hex: string) {
