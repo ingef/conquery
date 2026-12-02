@@ -113,7 +113,7 @@ public class CountSqlAggregator implements SelectConverter<CountSelect>, FilterC
 		Field<Integer> countField = distinct
 									? DSL.countDistinct(qualifiedRootSelect)
 									: DSL.count(qualifiedRootSelect);
-		FieldWrapper<Integer> countGroupBy = new FieldWrapper<>(DSL.nullif(countField, 0).as(alias), countColumn.getName());
+		FieldWrapper<Integer> countGroupBy = new FieldWrapper<>(DSL.nullif(countField, 0).as(alias));
 
 		return CommonAggregationSelect.<Integer>builder()
 									  .rootSelect(rootSelect)

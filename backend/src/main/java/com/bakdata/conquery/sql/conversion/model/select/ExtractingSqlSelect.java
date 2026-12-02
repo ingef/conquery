@@ -1,7 +1,5 @@
 package com.bakdata.conquery.sql.conversion.model.select;
 
-import java.util.List;
-
 import lombok.Value;
 import org.jooq.Field;
 import org.jooq.impl.DSL;
@@ -28,11 +26,6 @@ public class ExtractingSqlSelect<T> implements SingleColumnSqlSelect {
 	@Override
 	public Field<T> aliased() {
 		return DSL.field(DSL.name(column), columnClass);
-	}
-
-	@Override
-	public List<String> requiredColumns() {
-		return List.of(column);
 	}
 
 	@Override

@@ -81,8 +81,7 @@ public class FlagSqlAggregator implements SelectConverter<FlagSelect>, FilterCon
 								 entry -> {
 									 Column column = entry.getValue().resolve();
 									 Field<Object> field = field(name(rootTable, column.getName()));
-									 return new FieldWrapper<>(field.as(column.getName()), column.getName()
-									 );
+									 return new FieldWrapper<>(field.as(column.getName()));
 								 }
 						 ));
 	}
@@ -108,9 +107,7 @@ public class FlagSqlAggregator implements SelectConverter<FlagSelect>, FilterCon
 
 		// and stuff them into 1 array field
 		Field<?> flagsArray = functionProvider.arrayOut(flagAggregations).as(alias);
-		// we also need the references for all flag columns for the flag aggregation of multiple columns
-		String[] requiredColumns = flagFieldsMap.values().stream().map(Field::getName).toArray(String[]::new);
-		return new FieldWrapper<>(flagsArray, requiredColumns);
+		return new FieldWrapper<>(flagsArray);
 	}
 
 	private static Map<String, Field<Boolean>> createRootSelectReferences(

@@ -24,7 +24,7 @@ import org.jooq.SQLDialect;
 
 public class HanaDialectBundle implements DialectBundle {
 
-	private final SqlFunctionProvider functionProvider;
+	private final HanaSqlFunctionProvider functionProvider;
 	private final IntervalPacker intervalPacker;
 	private final SqlDateAggregator dateAggregator;
 	private final SqlCDateSetParser dateSetParser;
@@ -68,7 +68,7 @@ public class HanaDialectBundle implements DialectBundle {
 
 	@Override
 	public StratificationFunctions getStratificationFunctions() {
-		return new HanaStratificationFunctions((HanaSqlFunctionProvider) getFunctionProvider());
+		return this.functionProvider;
 	}
 
 	@Override

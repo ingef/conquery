@@ -192,13 +192,10 @@ public class SumSqlAggregator<RANGE extends IRange<? extends Number, ?>> impleme
 			Field<? extends Number> subtractField = subtractColumnRootSelect.qualify(preprocessingCte).select();
 
 
-			sumGroupBy = new FieldWrapper<>(sum(createNullSafeDifference(sumField, subtractField)).as(alias),
-											sumColumn.getName(),
-											subtractColumn.getName()
-			);
+			sumGroupBy = new FieldWrapper<>(sum(createNullSafeDifference(sumField, subtractField)).as(alias));
 		}
 		else {
-			sumGroupBy = new FieldWrapper<>(sum(sumField).as(alias), sumColumn.getName());
+			sumGroupBy = new FieldWrapper<>(sum(sumField).as(alias));
 		}
 
 		return CommonAggregationSelect.<BigDecimal>builder()

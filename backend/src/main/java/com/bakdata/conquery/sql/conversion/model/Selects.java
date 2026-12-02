@@ -101,14 +101,4 @@ public class Selects {
 				.collect(Collectors.toList());
 	}
 
-	/**
-	 * All explicitly selected and converted {@link Select}s.
-	 */
-	public List<Field<?>> explicitSelects() {
-		return this.sqlSelects.stream()
-				.flatMap(sqlSelect -> sqlSelect.toFields().stream())
-				.distinct()
-				.collect(Collectors.toList());
-	}
-
 }
