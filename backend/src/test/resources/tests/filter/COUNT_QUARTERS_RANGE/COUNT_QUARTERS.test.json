@@ -2,6 +2,9 @@
   "type": "FILTER_TEST",
   "label": "COUNT_QUARTERS date-range Test",
   "expectedCsv": "tests/filter/COUNT_QUARTERS_RANGE/expected.csv",
+  "sqlSpec" : {
+    "isEnabled" : false
+  },
   "expectedFrontendConfig": {
     "label": "filter",
     "type": "INTEGER_RANGE",

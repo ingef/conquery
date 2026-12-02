@@ -39,8 +39,7 @@ public class ClickhouseResultSetProcessor extends DefaultResultSetProcessor {
 		int startDate;
 		if (startDateExpression.equals(ClickhouseFunctionProvider.MIN_DATE_VALUE)) {
 			startDate = Integer.MIN_VALUE;
-		}
-		else {
+		} else {
 			LocalDate dateValue = Date.valueOf(startDateExpression).toLocalDate();
 			startDate = Math.toIntExact(dateValue.toEpochDay());
 		}
@@ -49,8 +48,7 @@ public class ClickhouseResultSetProcessor extends DefaultResultSetProcessor {
 		int endDate;
 		if (endDateExpression.equals(ClickhouseFunctionProvider.MAX_DATE_VALUE)) {
 			endDate = Integer.MAX_VALUE;
-		}
-		else {
+		} else {
 			LocalDate dateValue = Date.valueOf(endDateExpression).toLocalDate();
 			endDate = Math.toIntExact(dateValue.toEpochDay());
 		}
@@ -76,8 +74,7 @@ public class ClickhouseResultSetProcessor extends DefaultResultSetProcessor {
 			}
 			if (end == ClickhouseFunctionProvider.MAX_DATE_VALUE) {
 				end = Integer.MAX_VALUE;
-			}
-			else {
+			} else {
 				end--;
 			}
 
@@ -126,7 +123,13 @@ public class ClickhouseResultSetProcessor extends DefaultResultSetProcessor {
 	public List<List<Integer>> getDateRangeList(ResultSet resultSet, int columnIndex) throws SQLException {
 		List<Object[]> raw = getList(resultSet, columnIndex);
 
-		return sort(this.toEpochDayRangeList(raw), Comparator.comparing(List::getFirst));
+		if (raw == null) {
+			return Collections.emptyList();
+		}
+
+		List<List<Integer>> epochDayRangeList = this.toEpochDayRangeList(raw);
+
+		return sort(epochDayRangeList, Comparator.comparing(List::getFirst));
 	}
 
 

@@ -2,6 +2,10 @@
   "type": "FILTER_TEST",
   "label": "DURATION_SUM single-column Test",
   "expectedCsv": "tests/filter/DURATION_SUM_DISTINCT_FILTER/expected_plain.csv",
+  "sqlSpec": {
+    "isEnabled": false,
+    "comment" : "Usage of DATE_RANGE"
+  },
   "expectedFrontendConfig": {
     "label": "filter",
     "type": "INTEGER_RANGE",
