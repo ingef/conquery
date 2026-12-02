@@ -169,7 +169,7 @@ public class SqlIdColumns implements Qualifiable<SqlIdColumns> {
 		);
 
 		final List<Field<String>> primaryColumns = ids.stream().map(SqlIdColumns::getPrimaryColumn).toList();
-		final Field<String> coalescedPrimaryColumn = coalesceFields(primaryColumns, String.class).coerce(String.class);
+		final Field<String> coalescedPrimaryColumn = coalesceFields(primaryColumns, String.class);
 
 		if (withStratification) {
 			final List<StratificationColumns> stratifications = ids.stream()
@@ -188,7 +188,7 @@ public class SqlIdColumns implements Qualifiable<SqlIdColumns> {
 			return new SqlIdColumns(coalescedPrimaryColumn);
 		}
 
-		final Field<String> coalescedSecondaryId = coalesceFields(secondaryIds, String.class).coerce(String.class);
+		final Field<String> coalescedSecondaryId = coalesceFields(secondaryIds, String.class);
 		return new SqlIdColumns(coalescedPrimaryColumn, coalescedSecondaryId);
 	}
 
