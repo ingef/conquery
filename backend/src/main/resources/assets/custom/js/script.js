@@ -74,11 +74,10 @@ function getToast(type, title, text, smalltext = "", customButton) {
 		</button>
 		</div>
 		<div class="toast-body">
-		<div style="white-space: normal; overflow-x: auto;">
-		${text.trim()}
-		</div>
+		<div style="white-space: normal; overflow-x: auto;"></div>
 		</div>
 		`;
+	toast.querySelector('.toast-body > div').textContent = text.trim();
 	if (customButton) {
 		toast.querySelector('.toast-body').appendChild(customButton);
 	}
@@ -96,22 +95,26 @@ function showToastMessage(type, title, text, smalltext = "", customButton) {
 }
 
 async function showMessageForResponse(response, customButton) {
-	if (response) {
-		try {
-			let body = await response.json();
-			if (!response.ok) {
-				showToastMessage(
-					ToastTypes.ERROR,
-					"Error",
-					"The send request came back with the following error: " + JSON.stringify(body),
-					"Status " + response.status,
-					response.status == 409 ? customButton : undefined
-				);
-			}
-		} catch (e) {
-			// ignore, because some responses don't have a body
-		}
+	if (!response || response.ok) return;
+
+	const text = await response.text().catch(() => '');
+	if (!text.trim()) return;
+
+	let message = text;
+	try {
+		const body = JSON.parse(text);
+		message = typeof body === 'string' ? body : JSON.stringify(body);
+	} catch {
+		// Some admin endpoints return plain text even with a JSON content type.
 	}
+
+	showToastMessage(
+		ToastTypes.ERROR,
+		"Error",
+		"The request failed: " + message,
+		"Status " + response.status,
+		response.status === 409 ? customButton : undefined
+	);
 }
 
 
