@@ -8,7 +8,7 @@ import java.util.stream.Stream;
 import com.bakdata.conquery.sql.model.operation.aggregation.SumAggregation;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.ir.PartitioningUtil;
-import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
+import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
 import com.bakdata.conquery.sql.translate.query.concept.CommonAggregationSelect;
@@ -25,12 +25,12 @@ final class SumAggregationConverter {
 		String root = context.tables().getRootTable();
 		String source = context.tables().cteName(ConceptCteStep.PREPROCESSING);
 		List<SingleColumnSqlSelect> roots = new ArrayList<>();
-		roots.add(new ExtractingSqlSelect<>(root, aggregation.column().physicalName(), numberClass(aggregation.column())));
+		roots.add(SchemaSql.select(root, aggregation.column(), numberClass(aggregation.column())));
 		// The existing distinct-sum path ignores subtraction.
 		if (aggregation.distinctBy().isEmpty()) {
-			aggregation.subtractColumn().ifPresent(column -> roots.add(new ExtractingSqlSelect<>(root, column.physicalName(), numberClass(column))));
+			aggregation.subtractColumn().ifPresent(column -> roots.add(SchemaSql.select(root, column, numberClass(column))));
 		}
-		aggregation.distinctBy().forEach(column -> roots.add(new ExtractingSqlSelect<>(root, column.physicalName(), Object.class)));
+		aggregation.distinctBy().forEach(column -> roots.add(SchemaSql.select(root, column, Object.class)));
 		// Distinct keys may also be the sum/subtract columns; project each physical column only once.
 		List<SingleColumnSqlSelect> rootSelects = new ArrayList<>();
 		for (SingleColumnSqlSelect select : roots) {
@@ -50,7 +50,7 @@ final class SumAggregationConverter {
 		final FieldWrapper<Integer> rowNumber = PartitioningUtil.rowNumber(
 				context.preprocessingIds(),
 				Stream.concat(context.stratificationFields(), aggregation.distinctBy().stream()
-						.map(column -> DSL.field(DSL.name(root, column.physicalName())))).toList(),
+						.map(column -> SchemaSql.field(root, column, Object.class))).toList(),
 				context.nameGenerator().intermediateColumnName(context.alias(), "row-number")
 		);
 		rootSelects.add(rowNumber);
@@ -74,7 +74,7 @@ final class SumAggregationConverter {
 	}
 
 	private static Field<? extends Number> field(ResolvedColumn column, String source) {
-		return DSL.field(DSL.name(source, column.physicalName()), numberClass(column));
+		return SchemaSql.field(source, column, numberClass(column));
 	}
 
 	private static Class<? extends Number> numberClass(ResolvedColumn column) {

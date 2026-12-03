@@ -1,6 +1,7 @@
 package com.bakdata.conquery.sql.translate.conversion.select;
 
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
+import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
@@ -17,7 +18,7 @@ final class RandomValueSelectConverter {
 
 		String rootTableName = tables.getRootTable();
 		String columnName = select.column().physicalName();
-		ExtractingSqlSelect<?> rootSelect = new ExtractingSqlSelect<>(rootTableName, columnName, Object.class);
+		ExtractingSqlSelect<?> rootSelect = SchemaSql.select(rootTableName, select.column(), Object.class);
 
 		String alias = selectContext.alias();
 		Field<?> qualifiedRootSelect = rootSelect.qualify(tables.getPredecessor(ConceptCteStep.AGGREGATION_SELECT)).select();

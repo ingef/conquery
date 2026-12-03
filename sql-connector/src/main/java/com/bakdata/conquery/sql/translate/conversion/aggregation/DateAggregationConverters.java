@@ -15,6 +15,7 @@ import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.PartitioningUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
+import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
@@ -35,7 +36,7 @@ final class DateAggregationConverters {
 		TranslatorDialect dialect = context.dialect();
 		String source = context.tables().getPredecessor(ConceptCteStep.AGGREGATION_SELECT);
 		if (aggregation.dates() instanceof DateColumns.Single single) {
-			ExtractingSqlSelect<Date> root = new ExtractingSqlSelect<>(context.tables().getRootTable(), single.column().physicalName(), Date.class);
+			final ExtractingSqlSelect<Date> root = SchemaSql.select(context.tables().getRootTable(), single.column(), Date.class);
 			Field<Integer> count = DSL.nullif(DSL.countDistinct(dialect.yearQuarter(root.qualify(source).select())), 0);
 			return CommonAggregationSelect.<Integer>builder()
 					.rootSelect(root)
@@ -115,7 +116,7 @@ final class DateAggregationConverters {
 
 	static ColumnDateRange dateRange(DateColumns dates, AggregationConversionContext context) {
 		if (dates instanceof DateColumns.Single single && single.column().type() == MajorTypeId.DATE_RANGE) {
-			return context.dialect().dateRangeColumn(DSL.field(DSL.name(context.tables().getRootTable(), single.column().physicalName())));
+			return context.dialect().dateRangeColumn(SchemaSql.field(context.tables().getRootTable(), single.column(), Object.class));
 		}
 		ColumnDateRange inclusive = inclusiveDates(dates, context);
 		return context.dialect().dateRange(inclusive.getStart(), inclusive.getEnd());
@@ -136,7 +137,7 @@ final class DateAggregationConverters {
 	}
 
 	private static Field<Date> dateField(ResolvedColumn column, AggregationConversionContext context) {
-		return DSL.field(DSL.name(context.tables().getRootTable(), column.physicalName()), Date.class);
+		return SchemaSql.field(context.tables().getRootTable(), column, Date.class);
 	}
 
 	private static String[] requiredColumns(DateColumns dates) {

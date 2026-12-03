@@ -172,7 +172,7 @@ final class ResolvedConceptTranslator {
 					.toList();
 			final int index = nextConnector.merge(column.table(), 1, Integer::sum) - 1;
 			if (index >= candidates.size()) {
-				final String qualifier = column.table().physicalName().last();
+				final String qualifier = SchemaSql.tableName(column.table()).last();
 				return new SelectConversionContext.ConceptColumnSource(
 						qualifier,
 						DSL.table(DSL.name(qualifier)),
@@ -183,7 +183,7 @@ final class ResolvedConceptTranslator {
 			return new SelectConversionContext.ConceptColumnSource(
 					qualifier,
 					DSL.table(DSL.name(qualifier)),
-					DSL.field(DSL.name(qualifier, column.physicalName())),
+					SchemaSql.field(qualifier, column, Object.class),
 					List.of());
 		}).toList();
 	}

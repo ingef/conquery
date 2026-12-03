@@ -8,6 +8,7 @@ import java.util.Optional;
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
+import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
@@ -20,9 +21,8 @@ import org.jooq.impl.DSL;
 public class DateDistanceSqlAggregator {
 
 	static ConnectorSqlSelects connectorSelect(BuiltInSelects.DateDistance select, SelectConversionContext context) {
-		Field<Date> startDate = DSL.field(DSL.name(context.tables().getRootTable(), select.column().physicalName()), Date.class);
-		Field<Date> endDate = endDate(select.endDate(), context.stratificationDate(), context.dialect());
-		return selects(context.dialect().dateDistance(select.unit(), startDate, endDate), context);
+		final Field<Date> endDate = endDate(select.endDate(), context.stratificationDate(), context.dialect());
+		return connectorSelect(select.column(), select.unit(), endDate, context);
 	}
 
 	public static Field<Date> endDate(LocalDate fallback, Optional<ColumnDateRange> stratificationDate,
@@ -36,7 +36,7 @@ public class DateDistanceSqlAggregator {
 
 	/** Supports a resolved per-row end date, as used by stratified forms. */
 	public static ConnectorSqlSelects connectorSelect(ResolvedColumn column, ChronoUnit unit, Field<Date> endDate, SelectConversionContext context) {
-		Field<Date> startDate = DSL.field(DSL.name(context.tables().getRootTable(), column.physicalName()), Date.class);
+		final Field<Date> startDate = SchemaSql.field(context.tables().getRootTable(), column, Date.class);
 		return selects(context.dialect().dateDistance(unit, startDate, endDate), context);
 	}
 

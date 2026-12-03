@@ -6,6 +6,7 @@ import java.util.stream.Stream;
 import com.bakdata.conquery.sql.model.operation.aggregation.CountAggregation;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.ir.PartitioningUtil;
+import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
@@ -69,6 +70,6 @@ final class CountAggregationConverter {
 			ResolvedColumn column,
 			AggregationConversionContext context
 	) {
-		return new ExtractingSqlSelect<>(context.tables().getRootTable(), column.physicalName(), Object.class);
+		return SchemaSql.select(context.tables().getRootTable(), column, Object.class);
 	}
 }

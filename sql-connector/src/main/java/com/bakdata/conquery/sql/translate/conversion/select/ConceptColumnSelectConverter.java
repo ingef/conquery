@@ -11,6 +11,7 @@ import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.CteStep;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
+import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
@@ -46,7 +47,7 @@ public class ConceptColumnSelectConverter {
 					if (source != null) {
 						return new FieldWrapper<>(source.value().as(column.physicalName()));
 					}
-					return new ExtractingSqlSelect<>(column.table().physicalName().last(), column.physicalName(), Object.class);
+					return SchemaSql.select(SchemaSql.tableName(column.table()).last(), column, Object.class);
 				})
 				.toList()).build();
 	}
@@ -111,7 +112,7 @@ public class ConceptColumnSelectConverter {
 	) {
 		// a  ConceptColumn select uses all connectors a Concept has, even if they are not part of the CQConcept
 		// but if they are, we need to make sure we use the preprocessed and event-filtered table instead of the root table
-		String physicalTable = connector.table().physicalName().last();
+		String physicalTable = SchemaSql.tableName(connector.table()).last();
 		String tableName = preparedSource != null
 				? preparedSource.qualifier()
 				: selectContext.conceptColumnTables().getOrDefault(physicalTable, physicalTable);
@@ -119,7 +120,7 @@ public class ConceptColumnSelectConverter {
 		SqlIdColumns ids = selectContext.ids().qualify(connectorTable.getName());
 		Field<?> connectorColumn = preparedSource != null
 				? preparedSource.value()
-				: DSL.field(DSL.name(connectorTable.getName(), connector.physicalName()));
+				: SchemaSql.field(connectorTable.getName(), connector, Object.class);
 		Field<String> casted = selectContext.dialect().castToString(connectorColumn).as(alias);
 		FieldWrapper<String> connectorSelect = new FieldWrapper<>(casted);
 

@@ -6,6 +6,7 @@ import java.util.Optional;
 
 import com.bakdata.conquery.sql.model.range.SubstringRange;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
+import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
 import lombok.experimental.UtilityClass;
@@ -24,7 +25,7 @@ public class SubstringSelect {
 	}
 
 	static Field<String> getSubstringField(ResolvedColumn column, Optional<SubstringRange> substringRange, String rootTable) {
-		Field<String> field = field(name(rootTable, column.physicalName()), String.class);
+		Field<String> field = SchemaSql.field(rootTable, column, String.class);
 		if (substringRange.isPresent()) {
 			SubstringRange range = substringRange.get();
 			if (range.endExclusive().isEmpty()) {

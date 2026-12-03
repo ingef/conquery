@@ -10,6 +10,7 @@ import java.util.stream.Collectors;
 import com.bakdata.conquery.sql.model.operation.aggregation.FlagsAggregation;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
+import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
@@ -34,7 +35,7 @@ final class FlagSqlAggregatorConverter {
 								 Map.Entry::getKey,
 								 entry -> {
 									 ResolvedColumn column = entry.getValue();
-									 Field<Object> field = field(name(rootTable, column.physicalName()));
+									 final Field<Object> field = SchemaSql.field(rootTable, column, Object.class);
 									 return new FieldWrapper<>(field.as(column.physicalName()), column.physicalName()
 									 );
 								 }

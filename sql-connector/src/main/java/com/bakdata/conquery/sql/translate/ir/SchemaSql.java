@@ -2,6 +2,7 @@ package com.bakdata.conquery.sql.translate.ir;
 
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.SqlTable;
+import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
 import lombok.experimental.UtilityClass;
 import org.jooq.Field;
 import org.jooq.Name;
@@ -23,6 +24,15 @@ public final class SchemaSql {
 
 	public static <T> Field<T> field(ResolvedColumn column, Class<T> type) {
 		return DSL.field(columnName(column), type);
+	}
+
+	/** References a resolved column through a table alias or a CTE. */
+	public static <T> Field<T> field(String qualifier, ResolvedColumn column, Class<T> type) {
+		return DSL.field(DSL.name(qualifier, column.physicalName()), type);
+	}
+
+	public static <T> ExtractingSqlSelect<T> select(String qualifier, ResolvedColumn column, Class<T> type) {
+		return new ExtractingSqlSelect<>(qualifier, column.physicalName(), type);
 	}
 
 	public static Name columnName(ResolvedColumn column) {
