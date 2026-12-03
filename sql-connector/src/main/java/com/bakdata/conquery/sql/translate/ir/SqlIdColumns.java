@@ -95,25 +95,29 @@ public class SqlIdColumns implements Qualifiable<SqlIdColumns> {
 	}
 
 	public SqlIdColumns coalesce(List<SqlIdColumns> selectsIds) {
-		List<Field<String>> primaryColumns = new ArrayList<>();
-		List<Field<String>> secondaryIds = new ArrayList<>();
+		final List<SqlIdColumns> ids = new ArrayList<>(selectsIds.size() + 1);
+		ids.add(this);
+		ids.addAll(selectsIds);
+		return coalesceAll(ids).withAlias();
+	}
 
-		primaryColumns.add(primaryColumn);
-		getSecondaryId().ifPresent(secondaryIds::add);
-		selectsIds.forEach(ids -> {
-			primaryColumns.add(ids.primaryColumn);
-			ids.getSecondaryId().ifPresent(secondaryIds::add);
-		});
-
-		Field<String> coalescedPrimary = coalesceFields(primaryColumns, String.class)
-				.coerce(String.class)
-				.as(SharedAliases.PRIMARY_COLUMN.getAlias());
-		if (secondaryIds.isEmpty()) {
-			return new SqlIdColumns(coalescedPrimary);
+	/** Coalesce IDs without aliases so the expressions can also be used in join conditions. */
+	public static SqlIdColumns coalesceAll(List<SqlIdColumns> ids) {
+		if (ids.isEmpty()) {
+			throw new IllegalArgumentException("Need at least one set of ID columns to coalesce");
 		}
-		Field<String> coalescedSecondary = coalesceFields(secondaryIds, String.class)
-				.coerce(String.class)
-				.as(SharedAliases.SECONDARY_ID.getAlias());
+		final boolean stratified = ids.getFirst().isWithStratification();
+		if (ids.stream().anyMatch(id -> id.isWithStratification() != stratified)) {
+			throw new IllegalArgumentException("Cannot coalesce stratified and unstratified ID columns");
+		}
+		return ids.getFirst().coalesceUnaliased(ids);
+	}
+
+	SqlIdColumns coalesceUnaliased(List<SqlIdColumns> ids) {
+		final List<Field<String>> primaryColumns = ids.stream().map(SqlIdColumns::getPrimaryColumn).toList();
+		final List<Field<String>> secondaryIds = ids.stream().flatMap(id -> id.getSecondaryId().stream()).toList();
+		final Field<String> coalescedPrimary = coalesceFields(primaryColumns, String.class);
+		final Field<String> coalescedSecondary = secondaryIds.isEmpty() ? null : coalesceFields(secondaryIds, String.class);
 		return new SqlIdColumns(coalescedPrimary, coalescedSecondary);
 	}
 

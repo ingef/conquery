@@ -35,7 +35,7 @@ class InvertCte extends DateAggregationCte {
 		SqlIdColumns ids = context.getIds();
 		SqlIdColumns leftIds = ids.qualify(ROWS_LEFT_TABLE_NAME);
 		SqlIdColumns rightIds = ids.qualify(ROWS_RIGHT_TABLE_NAME);
-		SqlIdColumns coalescedIds = leftIds.coalesce(List.of(rightIds));
+		SqlIdColumns coalescedIds = SqlIdColumns.coalesceAll(List.of(leftIds, rightIds)).withAlias();
 
 		Selects invertSelects = getInvertSelects(rowNumberStep, coalescedIds, context);
 		TableOnConditionStep<Record> fromTable = selfJoinWithShiftedRows(leftIds, rightIds, rowNumberStep);

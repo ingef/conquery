@@ -38,6 +38,30 @@ class QueryStepJoinerTest {
 	}
 
 	@Test
+	void shouldJoinThirdStepAgainstAllPriorOuterJoinKeys() {
+		final SqlIdColumns primaryId = new SqlIdColumns(field(name("person"), String.class));
+		final SqlIdColumns primaryAndSecondaryIds = new SqlIdColumns(
+				primaryId.getPrimaryColumn(), field(name("visit"), String.class)
+		);
+		final List<QueryStep> steps = List.of(
+				queryStep("first", "first_value", primaryAndSecondaryIds),
+				queryStep("second", "second_value", primaryId),
+				queryStep("third", "third_value", primaryAndSecondaryIds)
+		);
+
+		final String sql = DSL.using(SQLDialect.POSTGRES)
+				.select()
+				.from(QueryStepJoiner.join(steps, JoinMode.FULL_OUTER))
+				.getSQL()
+				.toLowerCase(Locale.ROOT);
+		final String thirdJoin = sql.substring(sql.indexOf("full outer join \"third\""));
+
+		assertTrue(thirdJoin.contains("coalesce(\"first\".\"person\", \"second\".\"person\") = \"third\".\"person\""), sql);
+		assertTrue(thirdJoin.contains("\"first\".\"visit\" = \"third\".\"visit\" or \"first\".\"person\" is null"), sql);
+		assertTrue(thirdJoin.contains("coalesce(\"first\".\"window_start\", \"second\".\"window_start\") = \"third\".\"window_start\""), sql);
+	}
+
+	@Test
 	void shouldRenderEverySupportedJoinMode() {
 		QueryStep first = queryStep("first", "first_value");
 		QueryStep second = queryStep("second", "second_value");
@@ -80,10 +104,14 @@ class QueryStepJoinerTest {
 	}
 
 	private static QueryStep queryStep(String cteName, String valueColumn) {
+		return queryStep(cteName, valueColumn, new SqlIdColumns(field(name("person"), String.class)));
+	}
+
+	private static QueryStep queryStep(String cteName, String valueColumn, SqlIdColumns ids) {
 		return QueryStep.builder()
 				.cteName(cteName)
 				.selects(Selects.builder()
-						.ids(new SqlIdColumns(field(name("person"), String.class)))
+						.ids(ids)
 						.stratificationDate(Optional.of(ColumnDateRange.of(
 								field(name("window_start"), Date.class),
 								field(name("window_end"), Date.class)

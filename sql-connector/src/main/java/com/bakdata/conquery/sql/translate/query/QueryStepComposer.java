@@ -120,7 +120,8 @@ public final class QueryStepComposer {
 
 		DateAggregationDates dateAggregationDates = DateAggregationDates.forSteps(queriesToJoin);
 		if (dateAggregationAction == DateAggregationAction.BLOCK || dateAggregationDates.dateAggregationImpossible()) {
-			Optional<ColumnDateRange> stratificationDate = coalesceStratificationDates(queriesToJoin);
+			final Optional<ColumnDateRange> stratificationDate = QueryStepJoiner.coalesceStratificationDates(queriesToJoin)
+					.map(range -> range.as(range.getAlias()));
 			return buildJoinedStep(ids, mergedSelects, Optional.empty(), stratificationDate, joinedStepBuilder);
 		}
 		if (dateAggregationDates.getValidityDates().size() == 1) {
@@ -273,15 +274,6 @@ public final class QueryStepComposer {
 				translatorDialect,
 				nameGenerator
 		);
-	}
-
-	private static Optional<ColumnDateRange> coalesceStratificationDates(List<QueryStep> queriesToJoin) {
-		return queriesToJoin.stream()
-				.map(QueryStep::getQualifiedSelects)
-				.map(Selects::getStratificationDate)
-				.filter(Optional::isPresent)
-				.map(Optional::get)
-				.reduce(ColumnDateRange::coalesce);
 	}
 
 }

@@ -1,7 +1,6 @@
 package com.bakdata.conquery.sql.translate.ir;
 
 import java.sql.Date;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -22,6 +21,16 @@ final class StratificationSqlIdColumns extends SqlIdColumns {
 		this.resolution = resolution;
 		this.index = index;
 		this.eventDate = eventDate;
+	}
+
+	@Override
+	public SqlIdColumns withAlias() {
+		return new StratificationSqlIdColumns(
+				getPrimaryColumn().as(SharedAliases.PRIMARY_COLUMN.getAlias()),
+				resolution.as(SharedAliases.RESOLUTION.getAlias()),
+				index.as(SharedAliases.INDEX.getAlias()),
+				eventDate == null ? null : eventDate.as(SharedAliases.INDEX_SELECTOR.getAlias())
+		);
 	}
 
 	@Override
@@ -63,6 +72,9 @@ final class StratificationSqlIdColumns extends SqlIdColumns {
 		if (!(rightIds instanceof StratificationSqlIdColumns right)) {
 			return super.join(rightIds);
 		}
+		if ((eventDate == null) != (right.eventDate == null)) {
+			throw new IllegalArgumentException("Stratification columns must have matching structures");
+		}
 
 		Condition joinResolutionAndIndex = resolution.eq(right.resolution).and(index.eq(right.index));
 		Condition joinEventDate = eventDate == null ? DSL.noCondition() : eventDate.eq(right.eventDate);
@@ -70,44 +82,24 @@ final class StratificationSqlIdColumns extends SqlIdColumns {
 	}
 
 	@Override
-	public SqlIdColumns coalesce(List<SqlIdColumns> selectsIds) {
-		if (!selectsIds.stream().allMatch(StratificationSqlIdColumns.class::isInstance)) {
-			throw new IllegalArgumentException("Can only coalesce SqlIdColumns if all are with stratification");
+	SqlIdColumns coalesceUnaliased(List<SqlIdColumns> ids) {
+		final List<StratificationSqlIdColumns> stratified = ids.stream().map(StratificationSqlIdColumns.class::cast).toList();
+		if (stratified.stream().anyMatch(id -> (id.eventDate == null) != (eventDate == null))) {
+			throw new IllegalArgumentException("Stratification columns must have matching structures");
 		}
 
-		List<Field<String>> primaryColumns = new ArrayList<>();
-		List<Field<String>> resolutions = new ArrayList<>();
-		List<Field<Integer>> indices = new ArrayList<>();
-		List<Field<?>> eventDates = new ArrayList<>();
-
-		primaryColumns.add(getPrimaryColumn());
-		resolutions.add(resolution);
-		indices.add(index);
-		if (eventDate != null) {
-			eventDates.add(eventDate);
-		}
-
-		for (SqlIdColumns ids : selectsIds) {
-			StratificationSqlIdColumns stratified = (StratificationSqlIdColumns) ids;
-			primaryColumns.add(stratified.getPrimaryColumn());
-			resolutions.add(stratified.resolution);
-			indices.add(stratified.index);
-			if (stratified.eventDate != null) {
-				eventDates.add(stratified.eventDate);
-			}
-		}
-
-		Field<String> primary = coalesceFields(primaryColumns, String.class)
-				.coerce(String.class)
-				.as(SharedAliases.PRIMARY_COLUMN.getAlias());
-		Field<String> coalescedResolution = coalesceFields(resolutions, String.class)
-				.as(SharedAliases.RESOLUTION.getAlias());
-		Field<Integer> coalescedIndex = coalesceFields(indices, Integer.class)
-				.as(SharedAliases.INDEX.getAlias());
-		Field<Date> coalescedEventDate = eventDates.isEmpty()
+		final List<Field<String>> primaryColumns = ids.stream().map(SqlIdColumns::getPrimaryColumn).toList();
+		final List<Field<String>> resolutions = stratified.stream().map(id -> id.resolution).toList();
+		final List<Field<Integer>> indices = stratified.stream().map(id -> id.index).toList();
+		final Field<Date> coalescedEventDate = eventDate == null
 				? null
-				: coalesceFields(eventDates, Date.class).as(SharedAliases.INDEX_SELECTOR.getAlias());
+				: coalesceFields(stratified.stream().map(id -> id.eventDate).toList(), Date.class);
 
-		return new StratificationSqlIdColumns(primary, coalescedResolution, coalescedIndex, coalescedEventDate);
+		return new StratificationSqlIdColumns(
+				coalesceFields(primaryColumns, String.class),
+				coalesceFields(resolutions, String.class),
+				coalesceFields(indices, Integer.class),
+				coalescedEventDate
+		);
 	}
 }
