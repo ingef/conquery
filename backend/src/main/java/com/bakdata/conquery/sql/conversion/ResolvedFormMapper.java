@@ -9,6 +9,7 @@ import com.bakdata.conquery.models.forms.managed.AbsoluteFormQuery;
 import com.bakdata.conquery.models.forms.managed.EntityDateQuery;
 import com.bakdata.conquery.models.forms.managed.RelativeFormQuery;
 import com.bakdata.conquery.models.query.resultinfo.ResultInfo;
+import com.bakdata.conquery.sql.conversion.model.ModelMapper;
 import com.bakdata.conquery.sql.model.ResolvedQuery;
 import com.bakdata.conquery.sql.model.ResolvedQuerySource;
 import com.bakdata.conquery.sql.model.form.*;
@@ -66,7 +67,7 @@ public final class ResolvedFormMapper {
 				prerequisite,
 				features,
 				mode,
-				ResolvedOperationAdapter.resultColumns(resultInfos)
+				ModelMapper.resultColumns(resultInfos)
 		);
 	}
 

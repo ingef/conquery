@@ -1,21 +1,26 @@
 package com.bakdata.conquery.sql.conversion.model;
 
+import java.util.List;
+import java.util.Optional;
+import java.util.stream.IntStream;
+
+import com.bakdata.conquery.models.common.Range;
 import com.bakdata.conquery.models.config.ColumnConfig;
 import com.bakdata.conquery.models.config.IdColumnConfig;
 import com.bakdata.conquery.models.datasets.Column;
 import com.bakdata.conquery.models.datasets.MajorTypeId;
 import com.bakdata.conquery.models.datasets.Table;
 import com.bakdata.conquery.models.datasets.concepts.DaterangeSelectOrFilter;
+import com.bakdata.conquery.models.query.resultinfo.ResultInfo;
+import com.bakdata.conquery.sql.model.range.SubstringRange;
+import com.bakdata.conquery.sql.model.result.ResultColumn;
 import com.bakdata.conquery.sql.model.schema.DateColumns;
 import com.bakdata.conquery.sql.model.schema.EntitySchema;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.SqlTable;
 import lombok.experimental.UtilityClass;
 
-/**
- * Converts legacy backend schema objects into the connector's resolved schema model.
- *
- */
+/** Converts backend schema and operation inputs into the connector's resolved model. */
 @UtilityClass
 public class ModelMapper {
 
@@ -45,5 +50,18 @@ public class ModelMapper {
 		return dates.isSingleColumnDaterange()
 				? new DateColumns.Single(map(dates.getColumn().resolve()))
 				: new DateColumns.Pair(map(dates.getStartColumn().resolve()), map(dates.getEndColumn().resolve()));
+	}
+
+	public static List<ResultColumn> resultColumns(List<ResultInfo> infos) {
+		return IntStream.range(0, infos.size())
+				.mapToObj(index -> new ResultColumn("result-%d".formatted(index), infos.get(index).getType()))
+				.toList();
+	}
+
+	public static Optional<SubstringRange> substring(Range.IntegerRange range) {
+		if (range == null || range.isAll()) {
+			return Optional.empty();
+		}
+		return Optional.of(new SubstringRange(range.getMin() == null ? 0 : range.getMin(), Optional.ofNullable(range.getMax())));
 	}
 }

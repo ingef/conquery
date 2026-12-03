@@ -11,6 +11,7 @@ import java.util.List;
 import java.util.function.Function;
 
 import com.bakdata.conquery.sql.model.range.DateRange;
+import com.bakdata.conquery.sql.model.result.SqlResultEncoding;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
@@ -32,7 +33,7 @@ public class HanaTranslatorDialect implements TranslatorDialect {
   public static final String MAX_DATE_VALUE = "9999-12-31";
   public static final String MIN_DATE_VALUE = "0001-01-01";
   public static final String DATERANGE_SEPARATOR = "/";
-  private static final char DATE_SET_SEPARATOR = (char) 31;
+  private static final char DATE_SET_SEPARATOR = SqlResultEncoding.UNIT_SEPARATOR;
   private final Field<Date> unixEpoch = toDateField("1970-01-01");
 
   @Override

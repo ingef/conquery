@@ -6,8 +6,8 @@ import java.util.Optional;
 
 import com.bakdata.conquery.sql.translate.ir.FieldExpressions;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
-import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import com.bakdata.conquery.sql.translate.ir.Selects;
+import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import org.jooq.Field;
 
 class MergeCte extends DateAggregationCte {

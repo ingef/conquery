@@ -69,24 +69,33 @@ class SqlConverterTest {
 	}
 
 	@Test
-	void shouldRouteAllFormTypesThroughTheResolvedTranslator() {
-		AbsoluteFormQuery absolute = mock(AbsoluteFormQuery.class);
-		RelativeFormQuery relative = mock(RelativeFormQuery.class);
-		EntityDateQuery entityDate = mock(EntityDateQuery.class);
-		SqlQuery absoluteSql = mock(SqlQuery.class);
-		SqlQuery relativeSql = mock(SqlQuery.class);
-		SqlQuery entityDateSql = mock(SqlQuery.class);
-		when(formAdapter.translate(same(absolute), same(dialect))).thenReturn(absoluteSql);
-		when(formAdapter.translate(same(relative), same(dialect))).thenReturn(relativeSql);
-		when(formAdapter.translate(same(entityDate), same(dialect))).thenReturn(entityDateSql);
+	void shouldRouteAbsoluteFormsThroughTheResolvedTranslator() {
+		final AbsoluteFormQuery query = mock(AbsoluteFormQuery.class);
+		final SqlQuery sql = mock(SqlQuery.class);
+		when(formAdapter.translate(same(query), same(dialect))).thenReturn(sql);
 
-		assertSame(absoluteSql, converter.convert(absolute));
-		assertSame(relativeSql, converter.convert(relative));
-		assertSame(entityDateSql, converter.convert(entityDate));
+		assertSame(sql, converter.convert(query));
+		verify(formAdapter).translate(same(query), same(dialect));
+	}
 
-		verify(formAdapter).translate(same(absolute), same(dialect));
-		verify(formAdapter).translate(same(relative), same(dialect));
-		verify(formAdapter).translate(same(entityDate), same(dialect));
+	@Test
+	void shouldRouteRelativeFormsThroughTheResolvedTranslator() {
+		final RelativeFormQuery query = mock(RelativeFormQuery.class);
+		final SqlQuery sql = mock(SqlQuery.class);
+		when(formAdapter.translate(same(query), same(dialect))).thenReturn(sql);
+
+		assertSame(sql, converter.convert(query));
+		verify(formAdapter).translate(same(query), same(dialect));
+	}
+
+	@Test
+	void shouldRouteEntityDateFormsThroughTheResolvedTranslator() {
+		final EntityDateQuery query = mock(EntityDateQuery.class);
+		final SqlQuery sql = mock(SqlQuery.class);
+		when(formAdapter.translate(same(query), same(dialect))).thenReturn(sql);
+
+		assertSame(sql, converter.convert(query));
+		verify(formAdapter).translate(same(query), same(dialect));
 	}
 
 	@Test

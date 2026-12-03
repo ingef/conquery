@@ -8,9 +8,9 @@ import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.Qualifiable;
 import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
+import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.Builder;
 import lombok.Value;
 

@@ -44,7 +44,7 @@ public final class ResolvedTableExportMapper {
 				prerequisite,
 				restriction,
 				tables,
-				ResolvedOperationAdapter.resultColumns(query.getResultInfos())
+				ModelMapper.resultColumns(query.getResultInfos())
 		);
 	}
 
@@ -74,7 +74,7 @@ public final class ResolvedTableExportMapper {
 				ResolvedQueryMapper.validityDate(table.findValidityDate()),
 				connector.getResolvedTable().getName(),
 				output,
-				table.getFilters().stream().map(filter -> ResolvedOperationAdapter.filter(filter, endDate)).toList()
+				table.getFilters().stream().map(filter -> ResolvedFilterAdapter.map(filter, endDate)).toList()
 		);
 	}
 }

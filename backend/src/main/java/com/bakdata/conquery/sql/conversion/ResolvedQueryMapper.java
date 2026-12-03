@@ -24,9 +24,9 @@ import com.bakdata.conquery.apiv1.query.concept.specific.CQReusedQuery;
 import com.bakdata.conquery.apiv1.query.concept.specific.external.CQExternal;
 import com.bakdata.conquery.models.common.daterange.CDateRange;
 import com.bakdata.conquery.models.config.IdColumnConfig;
-import com.bakdata.conquery.models.datasets.Column;
 import com.bakdata.conquery.models.datasets.MajorTypeId;
 import com.bakdata.conquery.models.datasets.SecondaryIdDescription;
+import com.bakdata.conquery.models.datasets.Table;
 import com.bakdata.conquery.models.datasets.concepts.ConceptElement;
 import com.bakdata.conquery.models.datasets.concepts.Connector;
 import com.bakdata.conquery.models.datasets.concepts.ValidityDate;
@@ -53,6 +53,7 @@ import com.bakdata.conquery.sql.model.node.OrNode;
 import com.bakdata.conquery.sql.model.node.QueryNode;
 import com.bakdata.conquery.sql.model.operation.BuiltInConditions;
 import com.bakdata.conquery.sql.model.operation.ResolvedCondition;
+import com.bakdata.conquery.sql.model.operation.ResolvedFilter;
 import com.bakdata.conquery.sql.model.operation.ResolvedSelect;
 import com.bakdata.conquery.sql.model.range.DateRange;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
@@ -61,6 +62,7 @@ import com.bakdata.conquery.sql.model.schema.ResolvedValidityDate;
 import com.bakdata.conquery.sql.model.schema.SqlTable;
 import com.bakdata.conquery.util.TablePrimaryColumnUtil;
 import lombok.RequiredArgsConstructor;
+import org.jooq.Field;
 
 /** Resolves the initialized backend concept-query tree into the SQL connector API. */
 @RequiredArgsConstructor
@@ -81,7 +83,7 @@ public final class ResolvedQueryMapper {
 				ModelMapper.map(idColumns),
 				mapNode(query.getRoot(), context),
 				query.getResolvedDateAggregationMode() != DateAggregationMode.NONE,
-				ResolvedOperationAdapter.resultColumns(resultInfos)
+				ModelMapper.resultColumns(resultInfos)
 		);
 	}
 
@@ -124,13 +126,14 @@ public final class ResolvedQueryMapper {
 				.map(id -> ModelMapper.map(id.resolve())).toList();
 		final LocalDate endDate = context.dateRestriction().flatMap(DateRange::maximum).orElseGet(() -> LocalDate.now(clock));
 		List<ResolvedSelect> conceptSelects = query.getSelects().stream().map(SelectId::resolve)
-				.map(select -> ResolvedOperationAdapter.select(select, conceptColumns, endDate)).toList();
+				.map(select -> ResolvedSelectAdapter.map(select, conceptColumns, endDate)).toList();
 		boolean resolveConceptIds = query.getSelects().stream().map(SelectId::resolve)
 				.filter(ConceptColumnSelect.class::isInstance).map(ConceptColumnSelect.class::cast)
 				.anyMatch(ConceptColumnSelect::isAsIds);
 		List<ConceptElement<?>> selected = query.getElements().stream().<ConceptElement<?>>map(ConceptElementId::resolve).toList();
+		final Optional<SecondaryIdDescription> secondaryId = query.isExcludeFromSecondaryId() ? Optional.empty() : context.secondaryId();
 		List<ResolvedConnector> resolvedConnectors = query.getTables().stream()
-				.map(table -> connector(query, table, concept, selected, resolveConceptIds, conceptColumns, endDate, context))
+				.map(table -> connector(table, concept, selected, resolveConceptIds, conceptColumns, endDate, secondaryId))
 				.toList();
 		return new ConceptNode(
 				query.userLabel(java.util.Locale.ROOT),
@@ -141,45 +144,59 @@ public final class ResolvedQueryMapper {
 	}
 
 	private ResolvedConnector connector(
-			CQConcept query,
 			CQTable table,
 			TreeConcept concept,
 			List<ConceptElement<?>> selected,
 			boolean resolveConceptIds,
 			List<ResolvedColumn> conceptColumns,
 			LocalDate endDate,
-			NodeContext context
+			Optional<SecondaryIdDescription> querySecondaryId
 	) {
-		Connector connector = table.getConnector().resolve();
-		SqlTable sqlTable = ModelMapper.map(connector.getResolvedTable());
-		org.jooq.Field<String> primary = TablePrimaryColumnUtil.findPrimaryColumn(connector.getResolvedTable(), defaultPrimaryColumn);
-		ResolvedColumn primaryId = new ResolvedColumn(
-				sqlTable.logicalId() + ".primary-id", sqlTable, primary.getName(),
-				MajorTypeId.STRING, false);
-		Optional<ResolvedColumn> secondaryId = Optional.empty();
-		if (!query.isExcludeFromSecondaryId() && context.secondaryId().isPresent()
-				&& table.hasSelectedSecondaryId(context.secondaryId().orElseThrow().getId())) {
-			Column column = connector.getResolvedTable().findSecondaryIdColumn(context.secondaryId().orElseThrow().getId());
-			secondaryId = Optional.of(ModelMapper.map(column));
-		}
-		Optional<ResolvedColumn> connectorColumn = Optional.ofNullable(connector.getColumn())
-				.map(id -> ModelMapper.map(id.resolve()));
-		List<ResolvedCondition> conditions = new ArrayList<>();
-		if (connector.getCondition() != null) {
-			conditions.add(ResolvedOperationAdapter.condition(connector.getCondition(), sqlTable, connectorColumn));
-		}
-		connectorColumn.ifPresent(column -> conditions.add(new BuiltInConditions.Presence(column, true)));
-		List<ResolvedSelect> selects = table.getSelects().stream().map(SelectId::resolve)
-				.map(select -> ResolvedOperationAdapter.select(select, conceptColumns, endDate)).toList();
-		ConceptIdMapping mapping = new ConceptIdMapping(concept, functionProvider);
-		ConceptIdMappingSelection mappingSelection = new ConceptIdMappingSelection(
+		final Connector connector = table.getConnector().resolve();
+		final Table source = connector.getResolvedTable();
+		final SqlTable sqlTable = ModelMapper.map(source);
+		final ResolvedColumn primaryId = primaryId(source, sqlTable);
+		final Optional<ResolvedColumn> secondaryId = secondaryId(table, source, querySecondaryId);
+		final List<ResolvedCondition> conditions = conditions(connector, sqlTable);
+		final List<ResolvedSelect> selects = table.getSelects().stream().map(SelectId::resolve)
+				.map(select -> ResolvedSelectAdapter.map(select, conceptColumns, endDate)).toList();
+		final ConceptIdMapping mapping = new ConceptIdMapping(concept, functionProvider);
+		final ConceptIdMappingSelection mappingSelection = new ConceptIdMappingSelection(
 				mapping.source(connector), mapping.includedLocalIds(selected), mapping.includesRoot(selected),
 				resolveConceptIds, concept.getLocalId());
+		final ResolvedValidityDate validityDate = validityDate(table.findValidityDate());
+		final List<ResolvedFilter> filters = table.getFilters().stream()
+				.map(filter -> ResolvedFilterAdapter.map(filter, endDate)).toList();
 		return new ResolvedConnector(
-				connector.getName(), sqlTable, primaryId, secondaryId, validityDate(table.findValidityDate()),
-				table.getFilters().stream().map(filter -> ResolvedOperationAdapter.filter(filter, endDate)).toList(),
-				selects, conditions, Optional.of(mappingSelection)
+				connector.getName(), sqlTable, primaryId, secondaryId, validityDate,
+				filters, selects, conditions, Optional.of(mappingSelection)
 		);
+	}
+
+	private ResolvedColumn primaryId(Table source, SqlTable sqlTable) {
+		final Field<String> primary = TablePrimaryColumnUtil.findPrimaryColumn(source, defaultPrimaryColumn);
+		return new ResolvedColumn(sqlTable.logicalId() + ".primary-id", sqlTable, primary.getName(), MajorTypeId.STRING, false);
+	}
+
+	private static Optional<ResolvedColumn> secondaryId(
+			CQTable table,
+			Table source,
+			Optional<SecondaryIdDescription> querySecondaryId
+	) {
+		return querySecondaryId
+				.filter(description -> table.hasSelectedSecondaryId(description.getId()))
+				.map(description -> ModelMapper.map(source.findSecondaryIdColumn(description.getId())));
+	}
+
+	private static List<ResolvedCondition> conditions(Connector connector, SqlTable sqlTable) {
+		final Optional<ResolvedColumn> connectorColumn = Optional.ofNullable(connector.getColumn())
+				.map(id -> ModelMapper.map(id.resolve()));
+		final List<ResolvedCondition> conditions = new ArrayList<>();
+		if (connector.getCondition() != null) {
+			conditions.add(ResolvedConditionAdapter.map(connector.getCondition(), sqlTable, connectorColumn));
+		}
+		connectorColumn.ifPresent(column -> conditions.add(new BuiltInConditions.Presence(column, true)));
+		return conditions;
 	}
 
 	static ResolvedValidityDate validityDate(ValidityDate validityDate) {

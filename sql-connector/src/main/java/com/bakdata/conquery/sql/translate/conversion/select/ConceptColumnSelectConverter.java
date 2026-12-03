@@ -6,6 +6,7 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
+import com.bakdata.conquery.sql.model.result.SqlResultEncoding;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.CteStep;
@@ -142,7 +143,7 @@ public class ConceptColumnSelectConverter {
 		TranslatorDialect functionProvider = selectContext.dialect();
 		Field<String> unionedColumn = DSL.field(DSL.name(unionStep.getCteName(), alias), String.class);
 		return new FieldWrapper<>(
-				functionProvider.stringAggregation(unionedColumn, DSL.toChar((char) 31), List.of(unionedColumn)).as(alias)
+				functionProvider.stringAggregation(unionedColumn, DSL.toChar(SqlResultEncoding.UNIT_SEPARATOR), List.of(unionedColumn)).as(alias)
 		);
 	}
 

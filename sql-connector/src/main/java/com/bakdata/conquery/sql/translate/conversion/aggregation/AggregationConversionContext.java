@@ -6,8 +6,8 @@ import java.util.stream.Stream;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
-import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
+import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import lombok.NonNull;
 import org.jooq.Field;
 

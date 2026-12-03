@@ -5,11 +5,11 @@ import java.util.Optional;
 
 import com.bakdata.conquery.sql.translate.ir.PartitioningUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
+import com.bakdata.conquery.sql.translate.ir.Selects;
+import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
-import com.bakdata.conquery.sql.translate.ir.Selects;
-import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import org.jooq.Field;
 import org.jooq.impl.DSL;
 

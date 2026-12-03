@@ -9,6 +9,7 @@ import java.util.function.Function;
 
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.range.DateRange;
+import com.bakdata.conquery.sql.model.result.SqlResultEncoding;
 import com.bakdata.conquery.sql.translate.conversion.select.DistinctSelectConverter;
 import com.bakdata.conquery.sql.translate.conversion.select.SelectConversionContext;
 import com.bakdata.conquery.sql.translate.form.StratificationFunctions;
@@ -203,7 +204,7 @@ public interface TranslatorDialect {
 		}
 		Field<String> concatenated = DSL.inline(values.getFirst());
 		for (String value : values.subList(1, values.size())) {
-			concatenated = DSL.concat(concatenated, DSL.inline(String.valueOf((char) 31)), DSL.inline(value));
+			concatenated = DSL.concat(concatenated, DSL.inline(String.valueOf(SqlResultEncoding.UNIT_SEPARATOR)), DSL.inline(value));
 		}
 		return concatenated;
 	}

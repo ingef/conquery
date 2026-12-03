@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.Optional;
 
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
+import com.bakdata.conquery.sql.model.result.SqlResultEncoding;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.CteStep;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
@@ -89,7 +90,7 @@ public class DistinctSelectConverter {
 		TranslatorDialect functionProvider = selectContext.dialect();
 		Field<String> castedColumn = functionProvider.castToString(
 				preprocessingSelect.qualify(distinctSelectCte.getCteName()).select());
-		Field<String> aggregatedColumn = functionProvider.stringAggregation(castedColumn, DSL.toChar((char) 31), List.of(castedColumn))
+		Field<String> aggregatedColumn = functionProvider.stringAggregation(castedColumn, DSL.toChar(SqlResultEncoding.UNIT_SEPARATOR), List.of(castedColumn))
 														 .as(alias);
 
 		SqlIdColumns ids = distinctSelectCte.getQualifiedSelects().getIds();
