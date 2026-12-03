@@ -22,10 +22,16 @@ class TranslatedQueryTest {
 
 	@Test
 	void shouldDescribeTheOrderedPhysicalResult() {
-		TranslatedQuery query = new TranslatedQuery("select entity_id, concept_exists from result", List.of(ENTITY_ID, RESULT));
+		final TranslatedColumn secondResult = new TranslatedColumn(
+				"other-result", "other_result", ResultType.Primitive.STRING, ColumnRole.RESULT
+		);
+		final TranslatedQuery query = new TranslatedQuery(
+				"select entity_id, other_result, concept_exists from result", List.of(ENTITY_ID, secondResult, RESULT)
+		);
 
 		assertValid(query);
-		assertEquals(List.of(ENTITY_ID, RESULT), query.columns());
+		assertEquals(List.of(ENTITY_ID, secondResult, RESULT), query.columns());
+		assertEquals(List.of(secondResult, RESULT), query.resultColumns());
 	}
 
 	@Test

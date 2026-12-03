@@ -6,7 +6,6 @@ import java.util.Map;
 
 import com.bakdata.conquery.models.query.resultinfo.ResultInfo;
 import com.bakdata.conquery.sql.model.result.ResultColumn;
-import com.bakdata.conquery.sql.translate.ColumnRole;
 import com.bakdata.conquery.sql.translate.TranslatedQuery;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
@@ -35,8 +34,7 @@ public final class SqlQuery {
 		for (int index = 0; index < requestedColumns.size(); index++) {
 			resultInfoByOutputId.put(requestedColumns.get(index).outputId(), resultInfos.get(index));
 		}
-		final List<ResultInfo> ordered = translatedQuery.columns().stream()
-				.filter(column -> column.role() == ColumnRole.RESULT)
+		final List<ResultInfo> ordered = translatedQuery.resultColumns().stream()
 				.map(column -> {
 					final ResultInfo resultInfo = resultInfoByOutputId.get(column.outputId());
 					if (resultInfo == null) {

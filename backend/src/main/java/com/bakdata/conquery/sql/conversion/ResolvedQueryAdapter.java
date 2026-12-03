@@ -10,7 +10,6 @@ import com.bakdata.conquery.models.datasets.SecondaryIdDescription;
 import com.bakdata.conquery.models.query.resultinfo.ResultInfo;
 import com.bakdata.conquery.sql.conversion.model.SqlQuery;
 import com.bakdata.conquery.sql.model.ResolvedQuery;
-import com.bakdata.conquery.sql.translate.ColumnRole;
 import com.bakdata.conquery.sql.translate.SqlTranslator;
 import com.bakdata.conquery.sql.translate.TranslatedQuery;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
@@ -57,16 +56,7 @@ public final class ResolvedQueryAdapter {
 			List<ResultInfo> resultInfos
 	) {
 		ResolvedQueryValidation.validate(resolvedQuery, validator);
-		TranslatedQuery compiled = translator.translate(resolvedQuery, dialect);
-		long resultColumnCount = compiled.columns().stream()
-				.filter(column -> column.role() == ColumnRole.RESULT)
-				.count();
-		if (resultColumnCount != resultInfos.size()) {
-			throw new IllegalStateException(
-					"Translator returned %d result columns for %d backend result descriptors"
-							.formatted(resultColumnCount, resultInfos.size())
-			);
-		}
+		final TranslatedQuery compiled = translator.translate(resolvedQuery, dialect);
 		return SqlQuery.fromCompiled(compiled, resolvedQuery.resultColumns(), resultInfos);
 	}
 }

@@ -24,6 +24,13 @@ public record TranslatedQuery(
 		columns = ModelNormalization.immutableCopy(columns);
 	}
 
+	/** Returns the result values in SQL projection order. */
+	public List<TranslatedColumn> resultColumns() {
+		return columns.stream()
+				.filter(column -> column.role() == ColumnRole.RESULT)
+				.toList();
+	}
+
 	@AssertTrue(message = "compiled column outputIds must be unique")
 	public boolean isOutputIdsUnique() {
 		return columns == null || columns.stream()
