@@ -19,7 +19,7 @@ public class RandomValueSelectConverter implements SelectConverter<RandomValueSe
 		String alias = selectContext.getNameGenerator().selectName(select);
 		Field<?> qualifiedRootSelect = rootSelect.qualify(tables.getPredecessor(ConceptCteStep.AGGREGATION_SELECT)).select();
 		Field<?> firstAggregation = selectContext.getFunctionProvider().random(qualifiedRootSelect).as(alias);
-		FieldWrapper<?> firstAggregationSqlSelect = new FieldWrapper<>(firstAggregation, columnName);
+		FieldWrapper<?> firstAggregationSqlSelect = new FieldWrapper<>(firstAggregation);
 
 		ExtractingSqlSelect<?> finalSelect = firstAggregationSqlSelect.qualify(tables.getPredecessor(ConceptCteStep.AGGREGATION_FILTER));
 

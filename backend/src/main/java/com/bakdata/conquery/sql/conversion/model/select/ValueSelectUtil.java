@@ -40,7 +40,7 @@ class ValueSelectUtil {
 		Field<Integer> qualifiedRowNumber = rowNumberSelect.qualify(preprocessingCte).select();
 		Field<?> rankedValue = when(qualifiedRowNumber.equal(inline(1)), qualifiedRootSelect);
 		Field<?> anyValue = selectContext.getFunctionProvider().anyValue(rankedValue).as(alias);
-		FieldWrapper<?> aggregationSelect = new FieldWrapper<>(anyValue, column.getName());
+		FieldWrapper<?> aggregationSelect = new FieldWrapper<>(anyValue);
 
 		ExtractingSqlSelect<?> finalSelect = aggregationSelect.qualify(tables.getPredecessor(ConceptCteStep.AGGREGATION_FILTER));
 
@@ -81,11 +81,12 @@ class ValueSelectUtil {
 		else {
 			orderByFields.addAll(ids.toFields());
 		}
+		// Resolve equal-date rows consistently with the local FIRST/LAST fixture expectations.
+		orderByFields.add(rootField.desc());
 
 		return new FieldWrapper<>(
 				rowNumber().over(PartitioningUtil.partitionBy(ids, additionalPartitioningFields).orderBy(orderByFields))
-						.as("%s-row-number".formatted(alias)),
-				new String[0]
+						.as("%s-row-number".formatted(alias))
 		);
 	}
 

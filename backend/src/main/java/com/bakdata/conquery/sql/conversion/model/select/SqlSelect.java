@@ -12,11 +12,6 @@ public interface SqlSelect extends Qualifiable<SqlSelect> {
 	List<Field<?>> toFields();
 
 	/**
-	 * All column names this {@link SqlSelect} requires.
-	 */
-	List<String> requiredColumns();
-
-	/**
 	 * @return Determines if this SqlSelect is only part of the final concept conversion CTE and has no predeceasing selects.
 	 */
 	default boolean isUniversal() {

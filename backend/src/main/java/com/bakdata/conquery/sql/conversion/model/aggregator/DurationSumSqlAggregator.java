@@ -4,12 +4,14 @@ import static org.jooq.impl.DSL.field;
 
 import java.sql.Date;
 import java.time.temporal.ChronoUnit;
+import java.util.List;
 
 import com.bakdata.conquery.models.common.Range;
 import com.bakdata.conquery.models.common.Range.LongRange;
 import com.bakdata.conquery.models.datasets.Column;
 import com.bakdata.conquery.models.datasets.concepts.filters.specific.DurationSumFilter;
 import com.bakdata.conquery.models.datasets.concepts.select.connector.specific.DurationSumSelect;
+import com.bakdata.conquery.models.identifiable.ids.specific.ColumnId;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.ConnectorSqlTables;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.FilterContext;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
@@ -36,8 +38,12 @@ public class DurationSumSqlAggregator implements SelectConverter<DurationSumSele
 
 	@Override
 	public SqlFilters convertToSqlFilter(DurationSumFilter filter, FilterContext<LongRange> context) {
+		final List<Column> distinctByColumns = filter.getDistinctBy() == null
+											 ? List.of()
+											 : filter.getDistinctBy().stream().map(ColumnId::resolve).toList();
 		return DaterangeSelectUtil.createForFilter(
 				filter,
+				distinctByColumns,
 				durationSumSelectFunction(),
 				(aggregationField -> new SumCondition((Field<? extends Number>) aggregationField, context.getValue())),
 				context);

@@ -13,6 +13,7 @@ import java.util.stream.Collectors;
 import com.bakdata.conquery.apiv1.query.concept.filter.CQTable;
 import com.bakdata.conquery.models.common.CDateSet;
 import com.bakdata.conquery.models.common.daterange.CDateRange;
+import com.bakdata.conquery.models.datasets.Column;
 import com.bakdata.conquery.models.datasets.concepts.DaterangeSelectOrFilter;
 import com.bakdata.conquery.models.datasets.concepts.ValidityDate;
 import com.bakdata.conquery.models.identifiable.ids.specific.ColumnId;
@@ -49,9 +50,15 @@ public interface SqlFunctionProvider {
 		);
 	}
 
-	Collection<? extends OrderField<?>> orderByValidityDates(
+	default Collection<? extends OrderField<?>> orderByValidityDates(
 			Function<Field<?>, ? extends SortField<?>> ordering,
-			List<Field<?>> validityDateFields);
+			List<Field<?>> validityDateFields
+	) {
+		return List.of(
+				ordering.apply(nullif(validityDateFields.getFirst(), getMinDateExpression())).nullsLast(),
+				ordering.apply(nullif(validityDateFields.getLast(), getMaxDateExpression())).nullsLast()
+		);
+	}
 
 	/**
 	 * Return date-Field for the lowest representable date. This is specific per Database engine.
@@ -91,7 +98,11 @@ public interface SqlFunctionProvider {
 	 * A date restriction condition is true if holds: dateRestrictionStart < daterangeEnd and dateRestrictionEnd > daterangeStart. The ends of both ranges are
 	 * exclusive.
 	 */
-	Condition dateRestriction(ColumnDateRange dateRestriction, ColumnDateRange daterange);
+	default Condition dateRestriction(ColumnDateRange dateRestriction, ColumnDateRange daterange) {
+		final Condition startsBeforeEnd = dateRestriction.getStart().lessThan(daterange.getEnd());
+		final Condition endsAfterStart = dateRestriction.getEnd().greaterThan(daterange.getStart());
+		return condition(startsBeforeEnd.and(endsAfterStart));
+	}
 
 	/**
 	 * Creates a {@link ColumnDateRange} as a SQL representation of the {@link CDateRange}.
@@ -117,8 +128,24 @@ public interface SqlFunctionProvider {
 	/**
 	 * Creates a {@link ColumnDateRange} for a tables {@link ValidityDate}.
 	 */
-	ColumnDateRange forValidityDate(ValidityDate validityDate);
+	default ColumnDateRange forValidityDate(ValidityDate validityDate) {
+		final String tableName = validityDate.getConnector().resolveTableId().getTable();
+		if (validityDate.isSingleColumnDaterange()) {
+			final Column column = validityDate.getColumn().resolve();
+			return forDateColumns(tableName, column, column);
+		}
 
+		return forDateColumns(
+				tableName,
+				validityDate.getStartColumn().resolve(),
+				validityDate.getEndColumn().resolve()
+		);
+	}
+
+	/**
+	 * Creates a date range from the given inclusive start and end columns.
+	 */
+	ColumnDateRange forDateColumns(String tableName, Column startColumn, Column endColumn);
 
 	/**
 	 * Create condition for if the validityDate is empty.
@@ -142,7 +169,9 @@ public interface SqlFunctionProvider {
 	/**
 	 * Creates a {@link ColumnDateRange} of maximum range.
 	 */
-	ColumnDateRange allRange();
+	default ColumnDateRange allRange() {
+		return ColumnDateRange.of(getMinDateExpression(), getMaxDateExpression());
+	}
 
 	<T> Field<T> anyValue(Field<T> field);
 
@@ -152,12 +181,19 @@ public interface SqlFunctionProvider {
 	 */
 	ColumnDateRange forValidityDate(ValidityDate validityDate, CDateRange dateRestriction);
 
-	ColumnDateRange forArbitraryDateRange(DaterangeSelectOrFilter daterangeSelectOrFilter);
+	default ColumnDateRange forArbitraryDateRange(DaterangeSelectOrFilter daterangeSelectOrFilter) {
+		final String tableName = daterangeSelectOrFilter.getTable().getName();
+		if (daterangeSelectOrFilter.isSingleColumnDaterange()) {
+			final Column column = daterangeSelectOrFilter.getColumn().resolve();
+			return forDateColumns(tableName, column, column);
+		}
 
-	/**
-	 * Aggregate columnDateRange into dateSpans of the grouping.
-	 */
-	ColumnDateRange aggregated(ColumnDateRange columnDateRange);
+		return forDateColumns(
+				tableName,
+				daterangeSelectOrFilter.getStartColumn().resolve(),
+				daterangeSelectOrFilter.getEndColumn().resolve()
+		);
+	}
 
 	/**
 	 * Given a single-column {@link ColumnDateRange}, it will create a new {@link ColumnDateRange} with a start and end field.
@@ -165,13 +201,19 @@ public interface SqlFunctionProvider {
 	 *
 	 * @return A {@link ColumnDateRange} which has a start and end field.
 	 */
-	ColumnDateRange toDualColumn(ColumnDateRange columnDateRange);
+	default ColumnDateRange toDualColumn(ColumnDateRange columnDateRange) {
+		return ColumnDateRange.of(columnDateRange.getStart(), columnDateRange.getEnd());
+	}
 
 	/**
 	 * Return {@link ColumnDateRange} containing intersection / shared time of input columns.
 	 */
-	ColumnDateRange intersection(ColumnDateRange left, ColumnDateRange right);
-
+	default ColumnDateRange intersection(ColumnDateRange left, ColumnDateRange right) {
+		return ColumnDateRange.of(
+				DSL.greatest(left.getStart(), right.getStart()),
+				DSL.least(left.getEnd(), right.getEnd())
+		);
+	}
 
 	/**
 	 * @param predecessor The predeceasing step containing the aggregated {@link ColumnDateRange}.
@@ -180,7 +222,9 @@ public interface SqlFunctionProvider {
 	 * @return A QueryStep containing an unnested validity date with 1 row per single daterange for each id. For dialects that don't support single column
 	 * multiranges, the given predecessor will be returned as is.
 	 */
-	QueryStep unnestDaterange(ColumnDateRange nested, QueryStep predecessor, String cteName);
+	default QueryStep unnestDaterange(ColumnDateRange nested, QueryStep predecessor, String cteName) {
+		return predecessor;
+	}
 
 	/**
 	 * Aggregates the start and end columns of the validity date of entries into one compound string expression.
@@ -237,7 +281,12 @@ public interface SqlFunctionProvider {
 		);
 	}
 
-	ColumnDateRange allRangeIf(Condition condition);
+	default ColumnDateRange allRangeIf(Condition condition) {
+		return ColumnDateRange.of(
+				when(condition.isTrue(), getMinDateExpression()),
+				when(condition.isTrue(), getMaxDateExpression())
+		);
+	}
 
 	/**
 	 * Render an array for Conquery processing.

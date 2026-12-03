@@ -6,24 +6,20 @@ import static org.jooq.impl.DSL.*;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
-import java.util.function.Function;
 
 import com.bakdata.conquery.models.common.daterange.CDateRange;
 import com.bakdata.conquery.models.datasets.Column;
-import com.bakdata.conquery.models.datasets.concepts.DaterangeSelectOrFilter;
 import com.bakdata.conquery.models.datasets.concepts.ValidityDate;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.conversion.forms.StratificationFunctions;
 import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
-import com.bakdata.conquery.sql.conversion.model.QueryStep;
-import org.jetbrains.annotations.NotNull;
 import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
 
-public class HanaSqlFunctionProvider implements SqlFunctionProvider {
+public class HanaSqlFunctionProvider implements SqlFunctionProvider, StratificationFunctions {
 
 	public static final String MAX_DATE_VALUE = "9999-12-31";
 	public static final String MIN_DATE_VALUE = "0001-01-01";
@@ -31,8 +27,15 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 
 	public static final char DATE_SET_SEPARATOR = UNIT_SEPARATOR;
 	private static final String ANY_CHAR_REGEX = ".*";
+	private static final String GENERATED_PERIOD_END = "GENERATED_PERIOD_END";
+	private static final int SERIES_INCREMENT = 1;
 	private static final String NOP_TABLE = "DUMMY";
 	private final Field<Date> UNIX_0_DATE = toDateField("1970-01-01");
+
+	@Override
+	public SqlFunctionProvider getFunctionProvider() {
+		return this;
+	}
 
 	@Override
 	public String getAnyCharRegex() {
@@ -51,15 +54,6 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 		// Hana requires a specific syntax structure, this is the minimal solution.
 		return inline(true).eq(inline(true));
 	}
-
-	@Override
-	public Condition dateRestriction(ColumnDateRange dateRestriction, ColumnDateRange daterange) {
-		Condition dateRestrictionStartsBeforeDate = dateRestriction.getStart().lessThan(daterange.getEnd());
-		Condition dateRestrictionEndsAfterDate = dateRestriction.getEnd().greaterThan(daterange.getStart());
-
-		return condition(dateRestrictionStartsBeforeDate.and(dateRestrictionEndsAfterDate));
-	}
-
 
 	@Override
 	public ColumnDateRange forCDateRange(CDateRange daterange) {
@@ -95,47 +89,18 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 
 
 	@Override
-	public ColumnDateRange forValidityDate(ValidityDate validityDate) {
-		return toColumnDateRange(validityDate);
-	}
-
-	@Override
-	public ColumnDateRange allRange() {
-		return ColumnDateRange.of(getMinDateExpression(), getMaxDateExpression());
-	}
-
-	@Override
 	public <T> Field<T> anyValue(Field<T> field) {
 		// Hana does not have any_value
 		return DSL.min(field);
 	}
 
-	private ColumnDateRange toColumnDateRange(ValidityDate validityDate) {
+	@Override
+	public ColumnDateRange forDateColumns(String tableName, Column startColumn, Column endColumn) {
 
-		String tableName = validityDate.getConnector().resolveTableId().getTable();
-
-		Column startColumn;
-		Column endColumn;
-
-		// if no end column is present, the only existing column is both start and end of the date range
-		if (validityDate.isSingleColumnDaterange()) {
-			Column column = validityDate.getColumn().resolve();
-			startColumn = column;
-			endColumn = column;
-		} else {
-			startColumn = validityDate.getStartColumn().resolve();
-			endColumn = validityDate.getEndColumn().resolve();
-		}
-
-		return ofStartAndEnd(tableName, startColumn, endColumn);
-	}
-
-	private ColumnDateRange ofStartAndEnd(String tableName, Column startColumn, Column endColumn) {
-
-		Field<Date> rangeStart = coalesce(field(name(tableName, startColumn.getName()), Date.class), getMinDateExpression());
+		final Field<Date> rangeStart = coalesce(field(name(tableName, startColumn.getName()), Date.class), getMinDateExpression());
 		// when aggregating date ranges, we want to treat the last day of the range as excluded,
 		// so when using the date value of the end column, we add +1 day as end of the date range
-		Field<Date> rangeEnd = coalesce(addDays(field(name(tableName, endColumn.getName()), Date.class), inline(1)), getMaxDateExpression());
+		final Field<Date> rangeEnd = coalesce(addDays(field(name(tableName, endColumn.getName()), Date.class), inline(1)), getMaxDateExpression());
 
 		return ColumnDateRange.of(rangeStart, rangeEnd);
 	}
@@ -146,22 +111,60 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 	}
 
 	@Override
-	public ColumnDateRange allRangeIf(Condition condition) {
-		return ColumnDateRange.of(when(condition.isTrue(), getMinDateExpression()), when(condition.isTrue(), getMaxDateExpression()));
+	public Field<Date> addYears(Field<Date> date, Field<Integer> amount) {
+		return function("ADD_YEARS", Date.class, date, amount);
 	}
 
+	@Override
+	public Field<Date> addMonths(Field<Date> date, Field<Integer> amount) {
+		return function("ADD_MONTHS", Date.class, date, amount);
+	}
+
+	@Override
+	public Field<Date> jumpToYearStart(Field<Date> date) {
+		return field(
+				"SERIES_ROUND({0}, {1}, {2})",
+				Date.class,
+				date,
+				inline("INTERVAL 1 YEAR"),
+				keyword("ROUND_DOWN")
+		);
+	}
+
+	@Override
+	public Field<Date> upperBoundYearEnd(ColumnDateRange dateRange) {
+		return field(
+				"SERIES_ROUND({0}, {1}, {2})",
+				Date.class,
+				dateRange.getEnd(),
+				inline("INTERVAL 1 YEAR"),
+				keyword("ROUND_UP")
+		);
+	}
+
+	@Override
+	public Field<Integer> intSeriesField() {
+		return field(name(GENERATED_PERIOD_END), Integer.class);
+	}
+
+	@Override
+	public Table<Record> generateIntSeries(int start, int end) {
+		// HANA returns an empty set for equal bounds. Shifting the start and selecting GENERATED_PERIOD_END preserves the expected single value.
+		final int adjustedStart = start - 1;
+		return table("SERIES_GENERATE_INTEGER({0}, {1}, {2})", SERIES_INCREMENT, adjustedStart, end);
+	}
 
 	@Override
 	public ColumnDateRange forValidityDate(ValidityDate validityDate, CDateRange dateRestriction) {
 
-		ColumnDateRange validityDateRange = toColumnDateRange(validityDate);
-		ColumnDateRange restriction = toColumnDateRange(dateRestriction);
+		final ColumnDateRange validityDateRange = forValidityDate(validityDate);
+		final ColumnDateRange restriction = toColumnDateRange(dateRestriction);
 
-		Field<Date> lowerBound = when(validityDateRange.getStart().lessThan(restriction.getStart()), restriction.getStart()).otherwise(validityDateRange.getStart());
+		final Field<Date> lowerBound = when(validityDateRange.getStart().lessThan(restriction.getStart()), restriction.getStart()).otherwise(validityDateRange.getStart());
 
-		Field<Date> maxDate = toDateField(MAX_DATE_VALUE); // we want to add +1 day to the end date - except when it's the max date already
-		Field<Date> restrictionUpperBound = when(restriction.getEnd().eq(maxDate), maxDate).otherwise(addDays(restriction.getEnd(), inline(1)));
-		Field<Date> upperBound = when(validityDateRange.getEnd().greaterThan(restriction.getEnd()), restrictionUpperBound).otherwise(validityDateRange.getEnd());
+		final Field<Date> maxDate = toDateField(MAX_DATE_VALUE); // we want to add +1 day to the end date - except when it's the max date already
+		final Field<Date> restrictionUpperBound = when(restriction.getEnd().eq(maxDate), maxDate).otherwise(addDays(restriction.getEnd(), inline(1)));
+		final Field<Date> upperBound = when(validityDateRange.getEnd().greaterThan(restriction.getEnd()), restrictionUpperBound).otherwise(validityDateRange.getEnd());
 
 		return ColumnDateRange.of(lowerBound, upperBound);
 	}
@@ -182,13 +185,6 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 	}
 
 
-	@NotNull
-	@Override
-	public Collection<? extends OrderField<?>> orderByValidityDates(Function<Field<?>, ? extends SortField<?>> ordering, List<Field<?>> validityDateFields) {
-
-		return List.of(ordering.apply(nullif(validityDateFields.getFirst(), getMinDateExpression())).nullsLast(), ordering.apply(nullif(validityDateFields.getLast(), getMaxDateExpression())).nullsLast());
-	}
-
 	@Override
 	public Field<Date> getMinDateExpression() {
 		return toDateField(MIN_DATE_VALUE);
@@ -197,41 +193,6 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 	@Override
 	public Field<Date> getMaxDateExpression() {
 		return toDateField(MAX_DATE_VALUE);
-	}
-
-	@Override
-	public ColumnDateRange forArbitraryDateRange(DaterangeSelectOrFilter daterangeSelectOrFilter) {
-		String tableName = daterangeSelectOrFilter.getTable().getName();
-		if (daterangeSelectOrFilter.isSingleColumnDaterange()) {
-			Column column = daterangeSelectOrFilter.getColumn().resolve();
-			return ofStartAndEnd(tableName, column, column);
-		} else {
-			return ofStartAndEnd(tableName, daterangeSelectOrFilter.getStartColumn().resolve(), daterangeSelectOrFilter.getEndColumn().resolve());
-		}
-	}
-
-	@Override
-	public ColumnDateRange aggregated(ColumnDateRange columnDateRange) {
-		return ColumnDateRange.of(min(columnDateRange.getStart()), max(columnDateRange.getEnd())).as(columnDateRange.getAlias());
-	}
-
-	@Override
-	public ColumnDateRange toDualColumn(ColumnDateRange columnDateRange) {
-		// HANA does not support single column ranges
-		return ColumnDateRange.of(columnDateRange.getStart(), columnDateRange.getEnd());
-	}
-
-	@Override
-	public ColumnDateRange intersection(ColumnDateRange left, ColumnDateRange right) {
-		Field<Date> greatest = DSL.greatest(left.getStart(), right.getStart());
-		Field<Date> least = DSL.least(left.getEnd(), right.getEnd());
-		return ColumnDateRange.of(greatest, least);
-	}
-
-	@Override
-	public QueryStep unnestDaterange(ColumnDateRange nested, QueryStep predecessor, String cteName) {
-		// HANA does not support single column datemultiranges
-		return predecessor;
 	}
 
 	@Override

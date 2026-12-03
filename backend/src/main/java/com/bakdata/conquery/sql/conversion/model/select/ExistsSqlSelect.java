@@ -3,7 +3,6 @@ package com.bakdata.conquery.sql.conversion.model.select;
 import static org.jooq.impl.DSL.*;
 import static org.jooq.impl.DSL.field;
 
-import java.util.Collections;
 import java.util.List;
 
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
@@ -22,11 +21,6 @@ public class ExistsSqlSelect implements SingleColumnSqlSelect {
 
 	public static ExistsSqlSelect withAlias(final String alias) {
 		return new ExistsSqlSelect(EXISTS.as(alias), name(alias));
-	}
-
-	@Override
-	public List<String> requiredColumns() {
-		return Collections.emptyList();
 	}
 
 	@Override
