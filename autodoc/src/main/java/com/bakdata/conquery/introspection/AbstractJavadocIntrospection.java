@@ -4,6 +4,7 @@ import java.io.File;
 
 import com.github.javaparser.ast.nodeTypes.NodeWithJavadoc;
 import com.github.javaparser.ast.nodeTypes.NodeWithRange;
+import com.github.javaparser.javadoc.Javadoc;
 import com.github.javaparser.javadoc.JavadocBlockTag;
 import com.github.javaparser.javadoc.description.JavadocDescription;
 import io.github.classgraph.FieldInfo;
@@ -30,7 +31,7 @@ public class AbstractJavadocIntrospection<VALUE extends NodeWithJavadoc<?> & Nod
 		if (value.getJavadoc().isEmpty()) {
 			return "";
 		}
-		var javadoc = value.getJavadoc().get();
+		final Javadoc javadoc = value.getJavadoc().get();
 		return javadoc.getDescription().toText().replaceAll("\\s+", " ");
 	}
 
@@ -38,7 +39,7 @@ public class AbstractJavadocIntrospection<VALUE extends NodeWithJavadoc<?> & Nod
 		if (value.getJavadoc().isEmpty()) {
 			return "";
 		}
-		var javadoc = value.getJavadoc().get();
+		final Javadoc javadoc = value.getJavadoc().get();
 		return javadoc.getBlockTags()
 					  .stream()
 					  .filter(b -> b.getTagName().equals("jsonExample"))

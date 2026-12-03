@@ -114,6 +114,16 @@
     <dependencies>
         <dependency>
             <groupId>com.bakdata.conquery</groupId>
+            <artifactId>dataset-model</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.bakdata.conquery</groupId>
+            <artifactId>sql-connector</artifactId>
+            <version>${project.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>com.bakdata.conquery</groupId>
             <artifactId>news-service</artifactId>
             <version>${revision}</version>
         </dependency>
@@ -365,7 +375,7 @@
         <dependency>
             <groupId>org.jooq</groupId>
             <artifactId>jooq</artifactId>
-            <version>3.21.10</version>
+            <version>${jooq.version}</version>
         </dependency>
         <dependency>
             <groupId>com.zaxxer</groupId>

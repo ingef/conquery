@@ -27,7 +27,7 @@ public class ManualURIValidator implements ConstraintValidator<ManualURI, URI> {
 
 		if (value.isAbsolute()) {
 			try {
-				var unused = value.toURL();
+				value.toURL();
 			}
 			catch (MalformedURLException e) {
 				isValid = false;
