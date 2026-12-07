@@ -52,6 +52,14 @@ public interface DialectBundle {
 
 	SqlFunctionProvider getFunctionProvider();
 
+	default DateRangeFunctions getDateRangeFunctions() {
+		return getFunctionProvider();
+	}
+
+	default DateArithmeticFunctions getDateArithmeticFunctions() {
+		return getFunctionProvider();
+	}
+
 	IntervalPacker getIntervalPacker();
 
 	SqlDateAggregator getDateAggregator();

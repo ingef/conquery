@@ -11,6 +11,7 @@ import jakarta.validation.constraints.NotEmpty;
 import com.bakdata.conquery.io.cps.CPSType;
 import com.bakdata.conquery.models.datasets.concepts.ConceptElement;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.CTConditionContext;
+import com.bakdata.conquery.sql.conversion.dialect.StringFunctions;
 import com.bakdata.conquery.sql.conversion.model.filter.ConditionWrappingWhereCondition;
 import com.bakdata.conquery.sql.conversion.model.filter.WhereCondition;
 import com.bakdata.conquery.util.CalculatedValue;
@@ -44,8 +45,9 @@ public class PrefixCondition implements CTCondition {
 
 	@Override
 	public WhereCondition convertToSqlCondition(CTConditionContext context) {
-		String pattern = Arrays.stream(prefixes).collect(Collectors.joining("|", "", context.getFunctionProvider().getAnyCharRegex()));
-		Condition condition = context.getFunctionProvider().likeRegex(field(context.getConnectorColumn(), VARCHAR), pattern);
+		final StringFunctions stringFunctions = context.getStringFunctions();
+		final String pattern = Arrays.stream(prefixes).collect(Collectors.joining("|", "", stringFunctions.getAnyCharRegex()));
+		final Condition condition = stringFunctions.likeRegex(field(context.getConnectorColumn(), VARCHAR), pattern);
 		return new ConditionWrappingWhereCondition(condition);
 	}
 

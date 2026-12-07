@@ -36,7 +36,9 @@ public class StratificationTableFactory {
 	}
 
 	public QueryStep createAbsoluteStratificationTable(List<ExportForm.ResolutionAndAlignment> resolutionAndAlignments, ConversionContext context) {
-		AbsoluteStratification absoluteStratification = new AbsoluteStratification(baseStep, stratificationFunctions);
+		final AbsoluteStratification absoluteStratification = new AbsoluteStratification(
+				baseStep, stratificationFunctions, context.getDialectBundle().getDateRangeFunctions()
+		);
 		return absoluteStratification.createStratificationTable(resolutionAndAlignments, context);
 	}
 

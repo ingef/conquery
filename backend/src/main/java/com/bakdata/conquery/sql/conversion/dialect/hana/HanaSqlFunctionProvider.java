@@ -33,11 +33,6 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider, Stratificat
 	private final Field<Date> UNIX_0_DATE = toDateField("1970-01-01");
 
 	@Override
-	public SqlFunctionProvider getFunctionProvider() {
-		return this;
-	}
-
-	@Override
 	public String getAnyCharRegex() {
 		return ANY_CHAR_REGEX;
 	}
@@ -220,6 +215,11 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider, Stratificat
 	@Override
 	public Field<Integer> dateToInteger(Field<Date> field) {
 		return function("DAYS_BETWEEN", Integer.class, UNIX_0_DATE, field);
+	}
+
+	@Override
+	public Field<String> substring(Field<String> string, int start, int end) {
+		return DSL.substring(string, start, end);
 	}
 
 	@Override

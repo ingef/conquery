@@ -76,7 +76,7 @@ public class ConceptQueryConverter implements NodeConverter<ConceptQuery> {
 				.predecessors(predecessors)
 				.build();
 
-		Select<Record> finalQuery = this.queryStepTransformer.toSelectQuery(finalStep, functionProvider);
+		Select<Record> finalQuery = this.queryStepTransformer.toSelectQuery(finalStep, context.getDialectBundle().getDateRangeFunctions());
 		return contextAfterConversion.withFinalQuery(new SqlQuery(finalQuery, conceptQuery.getResultInfos()));
 	}
 

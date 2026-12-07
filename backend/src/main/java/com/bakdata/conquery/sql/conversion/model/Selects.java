@@ -8,7 +8,7 @@ import java.util.stream.Stream;
 
 import com.bakdata.conquery.models.datasets.concepts.select.Select;
 import com.bakdata.conquery.sql.conversion.SharedAliases;
-import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.conversion.dialect.DateRangeFunctions;
 import com.bakdata.conquery.sql.conversion.model.select.SqlSelect;
 import lombok.Builder;
 import lombok.Singular;
@@ -27,14 +27,15 @@ public class Selects {
 	@Singular
 	List<SqlSelect> sqlSelects;
 
-	public List<Field<?>> toFinalRepresentation(SqlFunctionProvider functionProvider, boolean forTableExport) {
+	public List<Field<?>> toFinalRepresentation(DateRangeFunctions dateRangeFunctions, boolean forTableExport) {
 
 		final Optional<Field<?>> validityDateRendered =
 				!forTableExport
-						? getValidityDate().map(vdd -> functionProvider.dateRangeAggregation(vdd).as(SharedAliases.DATES_COLUMN.getAlias()))
-						: getValidityDate().map(vdd -> functionProvider.dateRangeToField(vdd).as(SharedAliases.DATES_COLUMN.getAlias()));
+						? getValidityDate().map(vdd -> dateRangeFunctions.dateRangeAggregation(vdd).as(SharedAliases.DATES_COLUMN.getAlias()))
+						: getValidityDate().map(vdd -> dateRangeFunctions.dateRangeToField(vdd).as(SharedAliases.DATES_COLUMN.getAlias()));
 
-		final Optional<Field<?>> stratificationDateRendered = getStratificationDate().map(vdd -> functionProvider.dateRangeToField(vdd).as(SharedAliases.STRATIFICATION_BOUNDS.getAlias()));
+		final Optional<Field<?>> stratificationDateRendered = getStratificationDate()
+				.map(vdd -> dateRangeFunctions.dateRangeToField(vdd).as(SharedAliases.STRATIFICATION_BOUNDS.getAlias()));
 
 		return Stream.of(
 						getIds().toFields().stream(),

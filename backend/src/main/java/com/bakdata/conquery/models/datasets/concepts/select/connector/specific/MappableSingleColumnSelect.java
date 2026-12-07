@@ -79,6 +79,7 @@ public abstract class MappableSingleColumnSelect extends SingleColumnSelect {
 			SelectContext<ConnectorSqlTables> selectContext
 	) {
 		final Field<String> field = field(name(selectContext.getTables().getRootTable(), column.getName()), String.class);
+
 		return getSubstringField(field, substringRange);
 	}
 

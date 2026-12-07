@@ -6,7 +6,7 @@ import com.bakdata.conquery.models.datasets.concepts.select.concept.specific.Qua
 import com.bakdata.conquery.sql.conversion.cqelement.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.ConceptSqlTables;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.ConnectorSqlTables;
-import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.conversion.dialect.DateArithmeticFunctions;
 import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
 import com.google.common.base.Preconditions;
 import org.jooq.Field;
@@ -46,9 +46,9 @@ public class QuarterSelectConverter implements SelectConverter<QuarterSelect> {
 		Field<Date> sampledDate = selectContext.getDialectBundle()
 											 .getStratificationFunctions()
 											 .indexSelectorField(select.getSample(), qualifiedValidityDate);
-		SqlFunctionProvider functionProvider = selectContext.getFunctionProvider();
+		final DateArithmeticFunctions dateArithmeticFunctions = selectContext.getDialectBundle().getDateArithmeticFunctions();
 		String alias = selectContext.getNameGenerator().selectName(select);
-		Field<String> quarter = functionProvider.yearQuarter(sampledDate).as(alias);
+		Field<String> quarter = dateArithmeticFunctions.yearQuarter(sampledDate).as(alias);
 
 		return new FieldWrapper<>(quarter);
 	}

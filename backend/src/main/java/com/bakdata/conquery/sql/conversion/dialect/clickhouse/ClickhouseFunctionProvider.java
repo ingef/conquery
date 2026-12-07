@@ -27,11 +27,6 @@ public class ClickhouseFunctionProvider implements SqlFunctionProvider, Stratifi
     private static final String ANY_CHAR_REGEX = ".*";
 
     @Override
-    public SqlFunctionProvider getFunctionProvider() {
-        return this;
-    }
-
-    @Override
     public String getAnyCharRegex() {
         return ANY_CHAR_REGEX;
     }
@@ -50,7 +45,12 @@ public class ClickhouseFunctionProvider implements SqlFunctionProvider, Stratifi
         return field("{0}::Nullable(String)", String.class, inline(id, String.class));
     }
 
-    @Override
+	@Override
+	public Field<String> substring(Field<String> string, int start, int end) {
+		return DSL.function("substringUTF8", String.class, string, inline(start), inline(end));
+	}
+
+	@Override
     public ColumnDateRange forCDateRange(CDateRange daterange) {
 
         Field<Date> startDateExpression = getMinDateExpression();

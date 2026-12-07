@@ -74,10 +74,8 @@ public class DaterangeSelectUtil {
 
 		QueryStep intervalPackingSelectsStep = IntervalPackingSelectsCte.forSelect(
 				lastIntervalPackingStep,
-				qualified,
 				aggregationField,
-				daterangeSelectTables,
-				context.getDialectBundle()
+				daterangeSelectTables
 		);
 
 		ConnectorSqlTables tables = context.getTables();
@@ -152,10 +150,8 @@ public class DaterangeSelectUtil {
 
 		QueryStep intervalPackingSelectsStep = IntervalPackingSelectsCte.forSelect(
 				lastIntervalPackingStep,
-				qualified,
 				aggregationField,
-				daterangeSelectTables,
-				context.getDialectBundle()
+				daterangeSelectTables
 		);
 
 		ConnectorSqlSelects sqlSelects = ConnectorSqlSelects.builder()
@@ -190,13 +186,7 @@ public class DaterangeSelectUtil {
 		Map<CteStep, CteStep> predecessorMapping = new HashMap<>();
 		String preprocessingCteName = connectorTables.cteName(PREPROCESSING);
 		predecessorMapping.putAll(IntervalPackingCteStep.getMappings(context.getDialectBundle()));
-		if (context.getDialectBundle().supportsSingleColumnRanges()) {
-			predecessorMapping.put(UNNEST_DATE, INTERVAL_COMPLETE);
-			predecessorMapping.put(INTERVAL_PACKING_SELECTS, UNNEST_DATE);
-		}
-		else {
-			predecessorMapping.put(INTERVAL_PACKING_SELECTS, INTERVAL_COMPLETE);
-		}
+		predecessorMapping.put(INTERVAL_PACKING_SELECTS, INTERVAL_COMPLETE);
 		Map<CteStep, String> cteNameMap = CteStep.createCteNameMap(predecessorMapping.keySet(), alias, context.getNameGenerator());
 		return new SqlTables(preprocessingCteName, cteNameMap, predecessorMapping);
 	}

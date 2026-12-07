@@ -6,7 +6,6 @@ import java.util.Optional;
 import com.bakdata.conquery.models.datasets.concepts.select.concept.specific.EventDateUnionSelect;
 import com.bakdata.conquery.models.datasets.concepts.select.concept.specific.EventDurationSumSelect;
 import com.bakdata.conquery.sql.conversion.cqelement.ConversionContext;
-import com.bakdata.conquery.sql.conversion.dialect.DialectBundle;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
 import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
 import com.bakdata.conquery.sql.conversion.model.QueryStep;
@@ -19,23 +18,11 @@ import com.google.common.base.Preconditions;
 public class IntervalPackingSelectsCte {
 
 	public static QueryStep forSelect(
-			QueryStep withAggregatedDaterange,
-			ColumnDateRange daterange,
+			QueryStep predecessor,
 			SqlSelect select,
-			SqlTables tables,
-			DialectBundle dialectBundle
+			SqlTables tables
 	) {
-		List<QueryStep> predecessors = List.of(withAggregatedDaterange);
-		QueryStep directPredecessor = withAggregatedDaterange;
-
-		// we need an additional predecessor to unnest the validity date if it is a single column range
-		if (dialectBundle.supportsSingleColumnRanges()) {
-			String unnestCteName = tables.cteName(ConceptCteStep.UNNEST_DATE);
-			directPredecessor = dialectBundle.getFunctionProvider().unnestDaterange(daterange, withAggregatedDaterange, unnestCteName);
-			predecessors = List.of(withAggregatedDaterange, directPredecessor);
-		}
-
-		Selects predecessorSelects = directPredecessor.getQualifiedSelects();
+		final Selects predecessorSelects = predecessor.getQualifiedSelects();
 		Selects selects = Selects.builder()
 								 .ids(predecessorSelects.getIds())
 								 .sqlSelect(select)
@@ -44,9 +31,9 @@ public class IntervalPackingSelectsCte {
 		return QueryStep.builder()
 						.cteName(tables.cteName(ConceptCteStep.INTERVAL_PACKING_SELECTS))
 						.selects(selects)
-						.fromTable(QueryStep.toTableLike(directPredecessor.getCteName()))
+						.fromTable(QueryStep.toTableLike(predecessor.getCteName()))
 						.groupBy(predecessorSelects.getIds().toFields())
-						.predecessors(predecessors)
+						.predecessors(List.of(predecessor))
 						.build();
 	}
 
@@ -91,8 +78,6 @@ public class IntervalPackingSelectsCte {
 
 		Optional<ColumnDateRange> validityDate = predecessor.getQualifiedSelects().getValidityDate();
 		Preconditions.checkArgument(validityDate.isPresent(), "Can't create a IntervalPackingSelectsCte without a validity date present.");
-
-		// we need an additional predecessor to unnest the validity date if it is a single column range
 
         Selects predecessorSelects = predecessor.getQualifiedSelects();
 		Selects selects = Selects.builder()

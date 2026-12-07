@@ -12,7 +12,7 @@ import com.bakdata.conquery.models.datasets.concepts.select.connector.specific.Q
 import com.bakdata.conquery.sql.conversion.cqelement.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.ConnectorSqlTables;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.FilterContext;
-import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.conversion.dialect.DateArithmeticFunctions;
 import com.bakdata.conquery.sql.conversion.model.PartitioningUtil;
 import com.bakdata.conquery.sql.conversion.model.SqlIdColumns;
 import com.bakdata.conquery.sql.conversion.model.filter.CountCondition;
@@ -44,7 +44,7 @@ public class QuartersInYearSqlAggregator implements
 				alias,
 				selectContext.getPreprocessingIds(),
 				tables,
-				selectContext.getFunctionProvider()
+				selectContext.getDialectBundle().getDateArithmeticFunctions()
 		);
 		ExtractingSqlSelect<Integer> finalSelect = aggregationSelect.getGroupBy()
 				.qualify(tables.getPredecessor(ConceptCteStep.AGGREGATION_FILTER));
@@ -68,7 +68,7 @@ public class QuartersInYearSqlAggregator implements
 				alias,
 				filterContext.getPreprocessingIds(),
 				tables,
-				filterContext.getFunctionProvider()
+				filterContext.getDialectBundle().getDateArithmeticFunctions()
 		);
 		ConnectorSqlSelects selects = ConnectorSqlSelects.builder()
 				.preprocessingSelects(aggregationSelect.getRootSelects())
@@ -99,13 +99,13 @@ public class QuartersInYearSqlAggregator implements
 			String alias,
 			SqlIdColumns ids,
 			ConnectorSqlTables tables,
-			SqlFunctionProvider functionProvider
+			DateArithmeticFunctions dateArithmeticFunctions
 	) {
 		ExtractingSqlSelect<Date> rootSelect = new ExtractingSqlSelect<>(tables.getRootTable(), column.getName(), Date.class);
 		Field<Date> date = rootSelect.select();
 		final Field<Integer> denseRank = denseRank()
-				.over(PartitioningUtil.partitionBy(ids, List.of(functionProvider.year(date)))
-						.orderBy(functionProvider.yearQuarter(date)));
+				.over(PartitioningUtil.partitionBy(ids, List.of(dateArithmeticFunctions.year(date)))
+						.orderBy(dateArithmeticFunctions.yearQuarter(date)));
 		FieldWrapper<Integer> quarterRank = new FieldWrapper<>(
 				when(
 						date.isNotNull(),

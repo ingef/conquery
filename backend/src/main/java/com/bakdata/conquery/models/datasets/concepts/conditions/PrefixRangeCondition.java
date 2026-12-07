@@ -9,7 +9,7 @@ import jakarta.validation.constraints.NotEmpty;
 import com.bakdata.conquery.io.cps.CPSType;
 import com.bakdata.conquery.models.datasets.concepts.ConceptElement;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.CTConditionContext;
-import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.conversion.dialect.StringFunctions;
 import com.bakdata.conquery.sql.conversion.model.filter.ConditionWrappingWhereCondition;
 import com.bakdata.conquery.sql.conversion.model.filter.WhereCondition;
 import com.bakdata.conquery.util.CalculatedValue;
@@ -59,12 +59,13 @@ public class PrefixRangeCondition implements CTCondition {
 	@Override
 	public WhereCondition convertToSqlCondition(CTConditionContext context) {
 		Field<String> field = field(context.getConnectorColumn(), VARCHAR);
-		String pattern = buildSqlRegexPattern(context.getFunctionProvider());
-		Condition regexCondition = context.getFunctionProvider().likeRegex(field, pattern);
+		final StringFunctions stringFunctions = context.getStringFunctions();
+		final String pattern = buildSqlRegexPattern(stringFunctions);
+		final Condition regexCondition = stringFunctions.likeRegex(field, pattern);
 		return new ConditionWrappingWhereCondition(regexCondition);
 	}
 
-	private String buildSqlRegexPattern(SqlFunctionProvider functionProvider) {
+	private String buildSqlRegexPattern(StringFunctions stringFunctions) {
 		StringBuilder builder = new StringBuilder();
 		char[] minChars = min.toCharArray();
 		char[] maxChars = max.toCharArray();
@@ -78,7 +79,7 @@ public class PrefixRangeCondition implements CTCondition {
 				builder.append(minChar);
 			}
 		}
-		return builder.append(functionProvider.getAnyCharRegex()).toString();
+		return builder.append(stringFunctions.getAnyCharRegex()).toString();
 	}
 
 	@Override

@@ -25,8 +25,9 @@ import com.bakdata.conquery.apiv1.forms.export_form.ExportForm;
 import com.bakdata.conquery.apiv1.query.TemporalSamplerFactory;
 import com.bakdata.conquery.models.forms.util.CalendarUnit;
 import com.bakdata.conquery.sql.conversion.SharedAliases;
+import com.bakdata.conquery.sql.conversion.dialect.DateArithmeticFunctions;
+import com.bakdata.conquery.sql.conversion.dialect.DateRangeFunctions;
 import com.bakdata.conquery.sql.conversion.dialect.Interval;
-import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
 import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
 import com.bakdata.conquery.sql.conversion.model.PartitioningUtil;
 import com.bakdata.conquery.sql.conversion.model.SqlIdColumns;
@@ -36,12 +37,11 @@ import org.jooq.Record;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
 
-public interface StratificationFunctions {
+public interface StratificationFunctions extends DateArithmeticFunctions {
 
-	/**
-	 * The SQL functions used by the shared stratification logic.
-	 */
-	SqlFunctionProvider getFunctionProvider();
+	Field<Integer> castToInteger(Field<?> field);
+
+	<T> Field<T> random(Field<T> column);
 
 	default ColumnDateRange ofStartAndEnd(Field<Date> start, Field<Date> end) {
 		return ColumnDateRange.of(start, end);
@@ -58,7 +58,7 @@ public interface StratificationFunctions {
 	 * Extracts the inclusive upper bound from a date range.
 	 */
 	default Field<Date> inclusiveUpper(ColumnDateRange dateRange) {
-		return getFunctionProvider().addDays(exclusiveUpper(dateRange), DSL.inline(-1));
+		return addDays(exclusiveUpper(dateRange), DSL.inline(-1));
 	}
 
 	/**
@@ -168,11 +168,11 @@ public interface StratificationFunctions {
 			case EARLIEST -> DSL.min(lower(validityDate));
 			case LATEST -> DSL.max(inclusiveUpper(validityDate));
 			case RANDOM -> {
-				final Field<Integer> dateDistanceInDays = getFunctionProvider().dateDistance(ChronoUnit.DAYS, lower(validityDate), exclusiveUpper(validityDate));
+				final Field<Integer> dateDistanceInDays = dateDistance(ChronoUnit.DAYS, lower(validityDate), exclusiveUpper(validityDate));
 				final Field<Double> randomAmountOfDays = DSL.function("RAND", Double.class).times(dateDistanceInDays);
-				final Field<Integer> flooredAsInt = getFunctionProvider().castToInteger(DSL.floor(randomAmountOfDays));
-				final Field<Date> randomDateInRange = getFunctionProvider().addDays(lower(validityDate), flooredAsInt);
-				yield getFunctionProvider().random(randomDateInRange);
+				final Field<Integer> flooredAsInt = castToInteger(DSL.floor(randomAmountOfDays));
+				final Field<Date> randomDateInRange = addDays(lower(validityDate), flooredAsInt);
+				yield random(randomDateInRange);
 			}
 		};
 	}
@@ -184,10 +184,10 @@ public interface StratificationFunctions {
 		final Field<Integer> multiplier = amount.plus(offset.getOffset());
 		return switch (interval) {
 			case ONE_YEAR_INTERVAL -> addYears(startDate, multiplier.times(Interval.ONE_YEAR_INTERVAL.getAmount()));
-			case YEAR_AS_DAYS_INTERVAL -> getFunctionProvider().addDays(startDate, multiplier.times(Interval.YEAR_AS_DAYS_INTERVAL.getAmount()));
+			case YEAR_AS_DAYS_INTERVAL -> addDays(startDate, multiplier.times(Interval.YEAR_AS_DAYS_INTERVAL.getAmount()));
 			case QUARTER_INTERVAL -> addMonths(startDate, multiplier.times(Interval.QUARTER_INTERVAL.getAmount()));
-			case NINETY_DAYS_INTERVAL -> getFunctionProvider().addDays(startDate, multiplier.times(Interval.NINETY_DAYS_INTERVAL.getAmount()));
-			case ONE_DAY_INTERVAL -> getFunctionProvider().addDays(startDate, multiplier.times(Interval.ONE_DAY_INTERVAL.getAmount()));
+			case NINETY_DAYS_INTERVAL -> addDays(startDate, multiplier.times(Interval.NINETY_DAYS_INTERVAL.getAmount()));
+			case ONE_DAY_INTERVAL -> addDays(startDate, multiplier.times(Interval.ONE_DAY_INTERVAL.getAmount()));
 		};
 	}
 
@@ -226,7 +226,7 @@ public interface StratificationFunctions {
 						negativeStart = INDEX_SELECTOR;
 					}
 					case NEUTRAL -> {
-						positiveStart = getFunctionProvider().addDays(INDEX_SELECTOR, DSL.inline(1));
+						positiveStart = addDays(INDEX_SELECTOR, DSL.inline(1));
 						negativeStart = INDEX_SELECTOR;
 					}
 					default -> throw new CombinationNotSupportedException(indexPlacement, timeUnit);
@@ -249,7 +249,7 @@ public interface StratificationFunctions {
 			case COMPLETE -> DSL.inline(1);
 			case YEARS -> calculateResolutionWindowForYearResolution(resolutionAndAlignment, bounds);
 			case QUARTERS -> calculateResolutionWindowForQuarterResolution(resolutionAndAlignment, bounds);
-			case DAYS -> getFunctionProvider().dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
+			case DAYS -> dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
 					.as(SharedAliases.DAY_ALIGNED_COUNT.getAlias());
 		};
 	}
@@ -257,7 +257,11 @@ public interface StratificationFunctions {
 	/**
 	 * Creates the stratification range and restricts it to the given bounds.
 	 */
-	default ColumnDateRange createStratificationRange(ExportForm.ResolutionAndAlignment resolutionAndAlignment, ColumnDateRange bounds) {
+	default ColumnDateRange createStratificationRange(
+			ExportForm.ResolutionAndAlignment resolutionAndAlignment,
+			ColumnDateRange bounds,
+			DateRangeFunctions dateRangeFunctions
+	) {
 
 		final ColumnDateRange stratificationRange = switch (resolutionAndAlignment.getResolution()) {
 			case COMPLETE -> bounds;
@@ -266,7 +270,7 @@ public interface StratificationFunctions {
 			case DAYS -> calcRange(INDEX_START, Interval.ONE_DAY_INTERVAL);
 		};
 
-		return getFunctionProvider().intersection(stratificationRange, bounds).as(bounds.getAlias());
+		return dateRangeFunctions.intersection(stratificationRange, bounds).as(bounds.getAlias());
 	}
 
 	/**
@@ -301,10 +305,10 @@ public interface StratificationFunctions {
 			ColumnDateRange bounds
 	) {
 		return switch (resolutionAndAlignment.getAlignment()) {
-			case QUARTER -> getFunctionProvider().dateDistance(ChronoUnit.MONTHS, QUARTER_START, QUARTER_END)
+			case QUARTER -> dateDistance(ChronoUnit.MONTHS, QUARTER_START, QUARTER_END)
 					.divide(MONTHS_PER_QUARTER)
 					.as(SharedAliases.QUARTER_ALIGNED_COUNT.getAlias());
-			case DAY -> getFunctionProvider().dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
+			case DAY -> dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
 					.plus(89)
 					.divide(DAYS_PER_QUARTER)
 					.as(SharedAliases.DAY_ALIGNED_COUNT.getAlias());
@@ -317,11 +321,11 @@ public interface StratificationFunctions {
 			ColumnDateRange bounds
 	) {
 		return switch (resolutionAndAlignment.getAlignment()) {
-			case YEAR -> getFunctionProvider().dateDistance(ChronoUnit.YEARS, YEAR_START, YEAR_END)
+			case YEAR -> dateDistance(ChronoUnit.YEARS, YEAR_START, YEAR_END)
 					.as(SharedAliases.YEAR_ALIGNED_COUNT.getAlias());
-			case QUARTER -> getFunctionProvider().dateDistance(ChronoUnit.YEARS, QUARTER_START, YEAR_END_QUARTER_ALIGNED)
+			case QUARTER -> dateDistance(ChronoUnit.YEARS, QUARTER_START, YEAR_END_QUARTER_ALIGNED)
 					.as(SharedAliases.QUARTER_ALIGNED_COUNT.getAlias());
-			case DAY -> getFunctionProvider().dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
+			case DAY -> dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
 					.plus(364)
 					.divide(DAYS_PER_YEAR)
 					.as(SharedAliases.DAY_ALIGNED_COUNT.getAlias());
@@ -351,9 +355,9 @@ public interface StratificationFunctions {
 	}
 
 	private Field<Integer> getQuartersInMonths(Field<Date> date, Offset offset) {
-		final Field<String> quarterExpression = getFunctionProvider().yearQuarter(date);
+		final Field<String> quarterExpression = yearQuarter(date);
 		final Field<String> rightMostCharacter = DSL.function("RIGHT", String.class, quarterExpression, DSL.inline(1));
-		final Field<Integer> amountOfQuarters = getFunctionProvider().castToInteger(rightMostCharacter).plus(offset.getOffset());
+		final Field<Integer> amountOfQuarters = castToInteger(rightMostCharacter).plus(offset.getOffset());
 		return amountOfQuarters.times(MONTHS_PER_QUARTER);
 	}
 

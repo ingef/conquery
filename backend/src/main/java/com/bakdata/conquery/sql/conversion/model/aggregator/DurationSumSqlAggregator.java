@@ -14,7 +14,7 @@ import com.bakdata.conquery.models.datasets.concepts.select.connector.specific.D
 import com.bakdata.conquery.models.identifiable.ids.specific.ColumnId;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.ConnectorSqlTables;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.FilterContext;
-import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.conversion.dialect.DateArithmeticFunctions;
 import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
 import com.bakdata.conquery.sql.conversion.model.filter.DateDistanceCondition;
 import com.bakdata.conquery.sql.conversion.model.filter.FilterConverter;
@@ -51,7 +51,7 @@ public class DurationSumSqlAggregator implements SelectConverter<DurationSumSele
 
 	@Override
 	public Condition convertForTableExport(DurationSumFilter filter, FilterContext<LongRange> filterContext) {
-		SqlFunctionProvider functionProvider = filterContext.getFunctionProvider();
+		final DateArithmeticFunctions dateArithmeticFunctions = filterContext.getDialectBundle().getDateArithmeticFunctions();
 
 		Field<Date> startDateField;
 		Field<Date> endDateField;
@@ -70,7 +70,7 @@ public class DurationSumSqlAggregator implements SelectConverter<DurationSumSele
 			startDateField = field(DSL.name(tableName, startColumn.getName()), Date.class);
 			endDateField = field(DSL.name(tableName, endColumn.getName()), Date.class);
 		}
-		Field<Integer> dateDistance = functionProvider.dateDistance(ChronoUnit.DAYS, startDateField, endDateField);
+		Field<Integer> dateDistance = dateArithmeticFunctions.dateDistance(ChronoUnit.DAYS, startDateField, endDateField);
 		// no need so compute a sum here - the duration sum of a single row is simply the date distance
 		return new DateDistanceCondition(dateDistance, filterContext.getValue()).condition();
 	}
