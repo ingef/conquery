@@ -35,6 +35,11 @@
     "clazz": "AdminDatasetResource"
   },
   {
+    "method": "GET",
+    "path": "/datasets/{dataset}/preview",
+    "clazz": "AdminDatasetResource"
+  },
+  {
     "method": "DELETE",
     "path": "/datasets/{dataset}/preview",
     "clazz": "AdminDatasetResource"
@@ -95,8 +100,28 @@
     "clazz": "AdminDatasetResource"
   },
   {
+    "method": "GET",
+    "path": "/datasets/{dataset}/secondaryId",
+    "clazz": "AdminDatasetResource"
+  },
+  {
+    "method": "GET",
+    "path": "/datasets/{dataset}/secondaryId/{secondaryId}",
+    "clazz": "AdminDatasetResource"
+  },
+  {
     "method": "POST",
     "path": "/datasets/{dataset}/internToExtern",
+    "clazz": "AdminDatasetResource"
+  },
+  {
+    "method": "GET",
+    "path": "/datasets/{dataset}/internToExtern",
+    "clazz": "AdminDatasetResource"
+  },
+  {
+    "method": "GET",
+    "path": "/datasets/{dataset}/internToExtern/{internToExternId}",
     "clazz": "AdminDatasetResource"
   },
   {
@@ -136,6 +161,11 @@
   },
   {
     "method": "POST",
+    "path": "/datasets/{dataset}/structure",
+    "clazz": "AdminDatasetResource"
+  },
+  {
+    "method": "GET",
     "path": "/datasets/{dataset}/structure",
     "clazz": "AdminDatasetResource"
   },
