@@ -22,6 +22,7 @@ import org.jetbrains.annotations.NotNull;
 import org.jooq.*;
 import org.jooq.Record;
 import org.jooq.impl.DSL;
+import org.jooq.impl.SQLDataType;
 
 public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 
@@ -33,6 +34,48 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 	private static final String ANY_CHAR_REGEX = ".*";
 	private static final String NOP_TABLE = "DUMMY";
 	private final Field<Date> UNIX_0_DATE = toDateField("1970-01-01");
+
+	@Override
+	public boolean supportsSqlSearch() {
+		return true;
+	}
+
+	@Override
+	public void recreateSqlSearchTable(DSLContext dslContext, Name tableName) {
+		dropSqlSearchTable(dslContext, tableName);
+		dslContext.createTable(tableName)
+				.column(name("source_handle"), SQLDataType.NVARCHAR(1024).nullable(false))
+				.column(name("source_priority"), SQLDataType.INTEGER.nullable(false))
+				.column(name("value"), SQLDataType.NVARCHAR(5000).nullable(false))
+				.column(name("label"), SQLDataType.NVARCHAR(5000).nullable(false))
+				.column(name("option_value"), SQLDataType.NVARCHAR(5000))
+				.column(name("normalized_value"), SQLDataType.NVARCHAR(5000).nullable(false))
+				.column(name("normalized_label"), SQLDataType.NVARCHAR(5000).nullable(false))
+				.column(name("search_text"), SQLDataType.NVARCHAR(5000).nullable(false))
+				.execute();
+	}
+
+	@Override
+	public Condition sqlSearchMatches(Field<String> searchText, String query, double fuzzyThreshold) {
+		return List.of(query.split("\\s+")).stream()
+				// Bind every term separately so jOOQ handles SQL escaping and HANA combines the predicates as AND.
+				.map(term -> condition("CONTAINS({0}, {1}, FUZZY({2}))", searchText, val(term), inline(fuzzyThreshold)))
+				.reduce(noCondition(), Condition::and);
+	}
+
+	/**
+	 * HANA's {@code SCORE()} is defined for the accompanying {@code CONTAINS} predicate and returns relevance in the
+	 * range {@code [0, 1]}. It must therefore be selected from the same search query that applies the predicate.
+	 */
+	@Override
+	public Field<Double> sqlSearchScore(
+			Field<String> normalizedValue,
+			Field<String> normalizedLabel,
+			Field<String> searchText,
+			String normalizedQuery
+	) {
+		return field("SCORE()", Double.class);
+	}
 
 	@Override
 	public String getAnyCharRegex() {

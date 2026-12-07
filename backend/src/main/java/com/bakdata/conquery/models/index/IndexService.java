@@ -48,59 +48,63 @@ public class IndexService implements Injectable {
 		@NotNull
 		@Override
 		public Index<?> load(@NotNull IndexKey key) throws Exception {
-
-			final StopWatch timer = StopWatch.createStarted();
-
-			log.info("Started to parse mapping {}", key);
-
-			final Map<String, String> emptyDefaults = computeEmptyDefaults(key);
-
-			final Index<?> int2ext = key.createIndex();
-
-			final CsvParser csvParser = new CsvParser(csvParserSettings);
-
-			try (InputStream inputStream = key.getCsv().toURL().openStream()) {
-
-				final IterableResult<Record, ParsingContext> records = csvParser.iterateRecords(inputStream);
-
-				// Set default to "" for all columns
-				final String[] headers = records.getContext().headers();
-				records.getContext().recordMetaData().setDefaultValueOfColumns("", headers);
-
-				// Iterate records
-				for (Record row : records) {
-					// There can be multiple templates and multiple external values, hence the right side is a map
-					final Pair<String, Map<String, String>> pair = computeInternalExternal(key, csvParser, row);
-					if (pair == null) {
-						continue;
-					}
-
-					final String internalValue = pair.getLeft();
-					final Map<String, String> externalValue = pair.getRight();
-
-					// If the computed value is equal to a template without any values, replace it with value
-					externalValue.replaceAll((template, value) -> emptyDefaults.get(template).equals(value) ? internalValue : value);
-
-					try {
-						int2ext.put(internalValue, externalValue);
-					}
-					catch (IllegalArgumentException e) {
-						log.warn("Skipping mapping '{}'->'{}' in row {}, because there was already a mapping",
-								 internalValue, externalValue, csvParser.getContext().currentLine(),
-								 LogUtil.passExceptionOnTrace(log,e)
-						);
-					}
-				}
-			}
-
-			// Run finalizing operations on the index
-			int2ext.finalizer();
-
-			log.info("Finished parsing mapping {} with {} entries, within {}", key, int2ext.size(), timer);
-
-			return int2ext;
+			return createIndex(key);
 		}
 	});
+
+	private Index<?> createIndex(IndexKey key) throws Exception {
+
+		final StopWatch timer = StopWatch.createStarted();
+
+		log.info("Started to parse mapping {}", key);
+
+		final Map<String, String> emptyDefaults = computeEmptyDefaults(key);
+
+		final Index<?> int2ext = key.createIndex();
+
+		final CsvParser csvParser = new CsvParser(csvParserSettings);
+
+		try (InputStream inputStream = key.getCsv().toURL().openStream()) {
+
+			final IterableResult<Record, ParsingContext> records = csvParser.iterateRecords(inputStream);
+
+			// Set default to "" for all columns
+			final String[] headers = records.getContext().headers();
+			records.getContext().recordMetaData().setDefaultValueOfColumns("", headers);
+
+			// Iterate records
+			for (Record row : records) {
+				// There can be multiple templates and multiple external values, hence the right side is a map
+				final Pair<String, Map<String, String>> pair = computeInternalExternal(key, csvParser, row);
+				if (pair == null) {
+					continue;
+				}
+
+				final String internalValue = pair.getLeft();
+				final Map<String, String> externalValue = pair.getRight();
+
+				// If the computed value is equal to a template without any values, replace it with value
+				externalValue.replaceAll((template, value) -> emptyDefaults.get(template).equals(value) ? internalValue : value);
+
+				try {
+					int2ext.put(internalValue, externalValue);
+				}
+				catch (IllegalArgumentException e) {
+					log.warn("Skipping mapping '{}'->'{}' in row {}, because there was already a mapping",
+							 internalValue, externalValue, csvParser.getContext().currentLine(),
+							 LogUtil.passExceptionOnTrace(log,e)
+					);
+				}
+			}
+		}
+
+		// Run finalizing operations on the index
+		int2ext.finalizer();
+
+		log.info("Finished parsing mapping {} with {} entries, within {}", key, int2ext.size(), timer);
+
+		return int2ext;
+	}
 
 	public IndexService(CsvParserSettings csvParserSettings) {
 		this.csvParserSettings = csvParserSettings.clone();
@@ -166,6 +170,17 @@ public class IndexService implements Injectable {
 			return (I) mappings.get(key);
 		}
 		catch (ExecutionException e) {
+			throw new IndexCreationException(key, e);
+		}
+	}
+
+	@SuppressWarnings("unchecked")
+	@NotNull
+	public <I extends Index<?>> I createUncachedIndex(@NotNull IndexKey key) throws IndexCreationException {
+		try {
+			return (I) createIndex(key);
+		}
+		catch (Exception e) {
 			throw new IndexCreationException(key, e);
 		}
 	}

@@ -18,6 +18,7 @@ import com.bakdata.conquery.models.common.CDateSet;
 import com.bakdata.conquery.models.config.auth.*;
 import com.bakdata.conquery.models.config.search.InternalSearchConfig;
 import com.bakdata.conquery.models.config.search.SearchConfig;
+import com.bakdata.conquery.models.config.search.sql.SqlSearchConfig;
 import com.bakdata.conquery.news.NewsConfiguration;
 import com.bakdata.conquery.util.DateReader;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -149,6 +150,11 @@ public class ConqueryConfig extends Configuration implements Injectable {
 			}
 		}
 		return true;
+	}
+
+	@ValidationMethod(message = "SQL search requires the SQL connector and is not available in cluster mode")
+	boolean isSqlSearchConfigurationValid() {
+		return !(search instanceof SqlSearchConfig) || sqlConnectorConfig.isEnabled();
 	}
 
 	public <T extends PluginConfig> Optional<T> getPluginConfig(Class<T> type) {

@@ -21,12 +21,15 @@ import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
 import com.bakdata.conquery.sql.conversion.model.QueryStep;
 import com.bakdata.conquery.sql.execution.ResultSetProcessor;
 import org.jooq.Condition;
+import org.jooq.DSLContext;
 import org.jooq.Field;
+import org.jooq.Name;
 import org.jooq.OrderField;
 import org.jooq.Record;
 import org.jooq.SortField;
 import org.jooq.Table;
 import org.jooq.TableOnConditionStep;
+import org.jooq.exception.DataAccessException;
 import org.jooq.impl.DSL;
 import org.jooq.impl.SQLDataType;
 
@@ -37,6 +40,36 @@ public interface SqlFunctionProvider {
 
 	String DEFAULT_DATE_FORMAT = "yyyy-mm-dd";
 	String SQL_UNIT_SEPARATOR = " || '%s' || ".formatted(ResultSetProcessor.UNIT_SEPARATOR);
+
+	default boolean supportsSqlSearch() {
+		return false;
+	}
+
+	void recreateSqlSearchTable(DSLContext dslContext, Name tableName);
+
+	default void dropSqlSearchTable(DSLContext dslContext, Name tableName) {
+		try {
+			dslContext.dropTable(tableName).execute();
+		}
+		catch (DataAccessException ignored) {
+			// HANA has no portable DROP TABLE IF EXISTS equivalent. CREATE below still exposes real drop failures.
+		}
+	}
+
+	Condition sqlSearchMatches(Field<String> searchText, String query, double fuzzyThreshold);
+
+	/**
+	 * Produces a dialect-specific relevance score for ordering matching search values.
+	 *
+	 * <p>The numeric scale is intentionally dialect-specific. Callers may only compare scores produced by the same
+	 * query and dialect; they must not expose or compare absolute values across database systems.</p>
+	 */
+	Field<Double> sqlSearchScore(
+			Field<String> normalizedValue,
+			Field<String> normalizedLabel,
+			Field<String> searchText,
+			String normalizedQuery
+	);
 
 	/**
 	 * Create database specific representation of the input list, such that it can be read by the respective {@link ResultSetProcessor}.

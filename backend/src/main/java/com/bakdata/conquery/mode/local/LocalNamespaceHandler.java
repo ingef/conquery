@@ -39,21 +39,31 @@ public class LocalNamespaceHandler implements NamespaceHandler<LocalNamespace> {
 			DatasetRegistry<LocalNamespace> datasetRegistry,
 			Environment environment) {
 
-		NamespaceSetupData namespaceData = NamespaceHandler.createNamespaceSetup(namespaceStorage, config, internalMapperFactory, datasetRegistry, environment);
-
-		ManagedConnection connection = connectionManager.getConnection(namespaceStorage.getDataset());
+		final ManagedConnection connection = connectionManager.getConnection(namespaceStorage.getDataset());
 		try {
-			DSLContext dslContext = connection.connect();
-			DialectBundle dialectBundle = connection.getConnection().getDialect().getDialectBundle();
+			final DSLContext dslContext = connection.connect();
+			final DialectBundle dialectBundle = connection.getConnection().getDialect().getDialectBundle();
+			final NamespaceSetupData namespaceData = NamespaceHandler.createNamespaceSetup(
+					namespaceStorage,
+					config,
+					internalMapperFactory,
+					datasetRegistry,
+					config.getSearch().createSearchProcessor(
+							environment,
+							namespaceStorage.getDataset().getId(),
+							dslContext,
+							dialectBundle.getFunctionProvider()
+					)
+			);
 
-			ResultSetProcessor resultSetProcessor = dialectBundle.getResultSetProcessor(config);
-			SqlExecutionService sqlExecutionService = new SqlExecutionService(dslContext, resultSetProcessor);
+			final ResultSetProcessor resultSetProcessor = dialectBundle.getResultSetProcessor(config);
+			final SqlExecutionService sqlExecutionService = new SqlExecutionService(dslContext, resultSetProcessor);
 
-			NodeConversions nodeConversions = new NodeConversions(config.getIdColumns(), dialectBundle, dslContext, sqlExecutionService, clock, connection.getConnection().getPrimaryColumn());
-			SqlConverter sqlConverter = new SqlConverter(nodeConversions, config);
-			ExecutionManager executionManager = new SqlExecutionManager(sqlConverter, sqlExecutionService, metaStorage, datasetRegistry, config);
-			SqlStorageHandler sqlStorageHandler = new SqlStorageHandler(sqlExecutionService);
-			SqlEntityResolver sqlEntityResolver = new SqlEntityResolver(config.getIdColumns(), dslContext, dialectBundle, sqlExecutionService);
+			final NodeConversions nodeConversions = new NodeConversions(config.getIdColumns(), dialectBundle, dslContext, sqlExecutionService, clock, connection.getConnection().getPrimaryColumn());
+			final SqlConverter sqlConverter = new SqlConverter(nodeConversions, config);
+			final ExecutionManager executionManager = new SqlExecutionManager(sqlConverter, sqlExecutionService, metaStorage, datasetRegistry, config);
+			final SqlStorageHandler sqlStorageHandler = new SqlStorageHandler(sqlExecutionService);
+			final SqlEntityResolver sqlEntityResolver = new SqlEntityResolver(config.getIdColumns(), dslContext, dialectBundle, sqlExecutionService);
 
 			return new LocalNamespace(
 					dialectBundle,

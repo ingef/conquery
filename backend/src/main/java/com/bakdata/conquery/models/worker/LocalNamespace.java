@@ -10,6 +10,7 @@ import com.bakdata.conquery.mode.local.SqlStorageHandler;
 import com.bakdata.conquery.mode.local.UpdateMatchingStatsSqlJob;
 import com.bakdata.conquery.models.config.DatabaseConnectionConfig;
 import com.bakdata.conquery.models.datasets.Column;
+import com.bakdata.conquery.models.identifiable.ids.specific.ColumnId;
 import com.bakdata.conquery.models.jobs.JobManager;
 import com.bakdata.conquery.models.query.ExecutionManager;
 import com.bakdata.conquery.sql.conquery.SqlMatchingStats;
@@ -77,5 +78,8 @@ public class LocalNamespace extends Namespace {
 				log.error("Problem collecting column values for {}", column, e);
 			}
 		}
+
+		final Set<ColumnId> columnIds = columns.stream().map(Column::getId).collect(Collectors.toSet());
+		getJobManager().addSlowJob(getFilterSearch().createFinalizeFilterSearchJob(this, columnIds));
 	}
 }

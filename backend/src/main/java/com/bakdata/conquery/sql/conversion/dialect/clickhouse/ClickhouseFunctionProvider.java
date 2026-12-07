@@ -4,9 +4,11 @@ import static org.jooq.impl.DSL.*;
 
 import java.sql.Date;
 import java.time.temporal.ChronoUnit;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 
 import com.bakdata.conquery.models.common.daterange.CDateRange;
 import com.bakdata.conquery.models.datasets.Column;
@@ -17,7 +19,9 @@ import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
 import com.bakdata.conquery.sql.conversion.model.QueryStep;
 import org.jetbrains.annotations.NotNull;
 import org.jooq.Condition;
+import org.jooq.DSLContext;
 import org.jooq.Field;
+import org.jooq.Name;
 import org.jooq.OrderField;
 import org.jooq.SortField;
 import org.jooq.impl.DSL;
@@ -28,6 +32,77 @@ public class ClickhouseFunctionProvider implements SqlFunctionProvider {
     public static final Integer MIN_DATE_VALUE = -25567;
     public static final Integer MAX_DATE_VALUE = 24855;
     private static final String ANY_CHAR_REGEX = ".*";
+	/** ClickHouse {@code hasAllTokens} accepts at most 64 search tokens per invocation. */
+	private static final int MAX_SEARCH_TOKENS_PER_PREDICATE = 64;
+
+	@Override
+	public boolean supportsSqlSearch() {
+		return true;
+	}
+
+	@Override
+	public void recreateSqlSearchTable(DSLContext dslContext, Name tableName) {
+		dropSqlSearchTable(dslContext, tableName);
+		dslContext.createTable(tableName)
+				.column(name("source_handle"), SQLDataType.VARCHAR.nullable(false))
+				.column(name("source_priority"), SQLDataType.INTEGER.nullable(false))
+				.column(name("value"), SQLDataType.VARCHAR.nullable(false))
+				.column(name("label"), SQLDataType.VARCHAR.nullable(false))
+				.column(name("option_value"), SQLDataType.VARCHAR)
+				.column(name("normalized_value"), SQLDataType.VARCHAR.nullable(false))
+				.column(name("normalized_label"), SQLDataType.VARCHAR.nullable(false))
+				.column(name("search_text"), SQLDataType.VARCHAR.nullable(false))
+				.storage(
+						"ENGINE = MergeTree ORDER BY ({0}, {1}, {2})",
+						name("source_handle"),
+						name("source_priority"),
+						name("value")
+				)
+				.execute();
+
+		// jOOQ models CREATE/ALTER INDEX, but not ClickHouse's TYPE text tokenizer extension.
+		dslContext.query("""
+				ALTER TABLE {0}
+				ADD INDEX "search_text_index" "search_text" TYPE text(tokenizer = splitByNonAlpha) GRANULARITY 64
+				""", tableName).execute();
+	}
+
+	@Override
+	public Condition sqlSearchMatches(Field<String> searchText, String query, double fuzzyThreshold) {
+		final List<String> terms = Arrays.asList(query.split("\\s+"));
+		// Ceiling division creates the minimum number of predicates while respecting ClickHouse's 64-token limit.
+		final int predicateCount = (terms.size() + MAX_SEARCH_TOKENS_PER_PREDICATE - 1) / MAX_SEARCH_TOKENS_PER_PREDICATE;
+		final Condition indexedMatch = IntStream.range(0, predicateCount)
+				.mapToObj(batch -> String.join(
+						" ",
+						terms.subList(
+								batch * MAX_SEARCH_TOKENS_PER_PREDICATE,
+								Math.min((batch + 1) * MAX_SEARCH_TOKENS_PER_PREDICATE, terms.size())
+						)
+				))
+				.map(batch -> condition("hasAllTokens({0}, {1})", searchText, val(batch)))
+				.reduce(noCondition(), Condition::and);
+		final Condition substringMatch = terms.stream()
+				.map(searchText::contains)
+				.reduce(noCondition(), Condition::and);
+		return indexedMatch.or(substringMatch);
+	}
+
+	@Override
+	public Field<Double> sqlSearchScore(
+			Field<String> normalizedValue,
+			Field<String> normalizedLabel,
+			Field<String> searchText,
+			String normalizedQuery
+	) {
+		// The values are ordering bands, not comparable relevance percentages: exact > prefix > substring > token.
+		return when(normalizedValue.eq(normalizedQuery), inline(400.0))
+				.when(normalizedLabel.eq(normalizedQuery), inline(300.0))
+				.when(normalizedValue.startsWith(normalizedQuery), inline(200.0))
+				.when(normalizedLabel.startsWith(normalizedQuery), inline(150.0))
+				.when(searchText.contains(normalizedQuery), inline(100.0))
+				.otherwise(inline(1.0));
+	}
 
     @Override
     public String getAnyCharRegex() {

@@ -29,12 +29,24 @@ public interface NamespaceHandler<N extends Namespace> {
 	 * Creates the {@link NamespaceSetupData} that is shared by all {@link Namespace} types.
 	 */
 	static NamespaceSetupData createNamespaceSetup(NamespaceStorage storage, final ConqueryConfig config, final InternalMapperFactory internalMapperFactory, DatasetRegistry<?> datasetRegistry, Environment environment) {
-		List<Injectable> injectables = new ArrayList<>();
+		final Dataset dataset = storage.getDataset();
+		final SearchProcessor filterSearch = config.getSearch().createSearchProcessor(environment, dataset.getId());
+		return createNamespaceSetup(storage, config, internalMapperFactory, datasetRegistry, filterSearch);
+	}
+
+	static NamespaceSetupData createNamespaceSetup(
+			NamespaceStorage storage,
+			final ConqueryConfig config,
+			final InternalMapperFactory internalMapperFactory,
+			DatasetRegistry<?> datasetRegistry,
+			SearchProcessor filterSearch
+	) {
+		final List<Injectable> injectables = new ArrayList<>();
 		injectables.add(datasetRegistry);
 		injectables.add(storage);
 
-		ObjectMapper persistenceMapper = internalMapperFactory.createNamespacePersistenceMapper(storage, datasetRegistry);
-		ObjectMapper preprocessMapper = internalMapperFactory.createPreprocessMapper(storage, datasetRegistry);
+		final ObjectMapper persistenceMapper = internalMapperFactory.createNamespacePersistenceMapper(storage, datasetRegistry);
+		final ObjectMapper preprocessMapper = internalMapperFactory.createPreprocessMapper(storage, datasetRegistry);
 
 		injectables.forEach(i -> {
 			i.injectInto(persistenceMapper);
@@ -51,9 +63,8 @@ public interface NamespaceHandler<N extends Namespace> {
 			storage.loadData();
 		}
 
-		Dataset dataset = storage.getDataset();
-		JobManager jobManager = new JobManager(dataset.getName(), config.isFailOnError());
-		SearchProcessor filterSearch = config.getSearch().createSearchProcessor(environment, dataset.getId());
+		final Dataset dataset = storage.getDataset();
+		final JobManager jobManager = new JobManager(dataset.getName(), config.isFailOnError());
 
 		return new NamespaceSetupData(preprocessMapper, jobManager, filterSearch);
 	}
