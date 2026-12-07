@@ -98,6 +98,14 @@ mvn spotless:install-git-pre-push-hook
 
 ### Testing
 
+Run the backend unit tests and the worker integration suites with:
+
+```bash
+mvn -pl backend -am test -DexcludedGroups=INTEGRATION_SQL_BACKEND
+```
+
+Conquery's backend tests and fixtures live in `backend/src/test`.
+
 #### Integration Tests
 To develop tests that run against external services like an SQL-Server, a Form-Backend or Keycloak we use these techniques:
 - [testcontainers](https://testcontainers.com/):  

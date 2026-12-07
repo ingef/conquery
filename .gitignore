@@ -60,6 +60,8 @@ hs_err_pid*
 **/.idea
 /storage/
 /news/
+/backend-test-support/storage/
+/backend-test-support/news/
 *.iml
 
 # Jupyter notebook tutorial development
