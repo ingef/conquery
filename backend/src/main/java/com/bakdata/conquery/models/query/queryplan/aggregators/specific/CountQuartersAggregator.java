@@ -15,14 +15,14 @@ import it.unimi.dsi.fastutil.ints.IntSet;
 import lombok.ToString;
 
 /**
- * Count the number of distinct quarters of the related events. Implementation is specific for LocalDates
+ * Counts the distinct calendar quarters covered by event dates and date ranges.
  */
 @ToString(callSuper = true, onlyExplicitlyIncluded = true)
-public class CountQuartersOfDatesAggregator extends SingleColumnAggregator<Long> {
+public class CountQuartersAggregator extends SingleColumnAggregator<Long> {
 
 	private final IntSet quarters = new IntOpenHashSet();
 
-	public CountQuartersOfDatesAggregator(Column column) {
+	public CountQuartersAggregator(Column column) {
 		super(column);
 	}
 
@@ -37,7 +37,20 @@ public class CountQuartersOfDatesAggregator extends SingleColumnAggregator<Long>
 			return;
 		}
 
-		final CDateRange dateRange = bucket.getAsDateRange(event, getColumn());
+		CDateRange dateRange = bucket.getAsDateRange(event, getColumn());
+
+		if (dateRange.isAll()) {
+			return;
+		}
+
+		// An open-ended event range contributes the quarter containing its finite bound.
+		if (dateRange.isAtLeast()) {
+			dateRange = CDateRange.exactly(dateRange.getMinValue());
+		}
+		else if (dateRange.isAtMost()) {
+			dateRange = CDateRange.exactly(dateRange.getMaxValue());
+		}
+
 		final LocalDate start = CDate.toLocalDate(dateRange.getMinValue());
 		final LocalDate end = CDate.toLocalDate(dateRange.getMaxValue());
 		final int startQuarter = start.getYear() * 4 + start.get(IsoFields.QUARTER_OF_YEAR);
@@ -52,5 +65,4 @@ public class CountQuartersOfDatesAggregator extends SingleColumnAggregator<Long>
 	public Long createAggregationResult() {
 		return quarters.isEmpty() ? null : (long) quarters.size();
 	}
-
 }
