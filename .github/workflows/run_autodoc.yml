@@ -22,12 +22,9 @@ jobs:
           ref: ${{ github.head_ref }}
           submodules: true
       - name: Set up JDK
-        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+        uses: ./.github/actions/setup-maven
         with:
-          java-version: 21
-          distribution: temurin
-          cache: maven
-          cache-read-only: true
+          overwrite-settings: 'true'
       - name: Build Backend
         run: mvn install -T 1C -DskipTests -pl '!executable'
       - name: Run AutoDoc

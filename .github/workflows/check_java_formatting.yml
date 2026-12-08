@@ -21,11 +21,8 @@ jobs:
         with:
           submodules: true
       - name: Set up JDK
-        uses: actions/setup-java@v6
+        uses: ./.github/actions/setup-maven
         with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-          cache-read-only: true
+          overwrite-settings: 'true'
       - name: Check Java source hygiene
         run: mvn -B -ntp spotless:check

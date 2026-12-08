@@ -19,13 +19,7 @@ jobs:
           # This should be deep enough to fetch at least one light weight tag
           fetch-depth: 500 
       - name: Set up JDK
-        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-          overwrite-settings: false
-          cache: maven
-          cache-read-only: true
+        uses: ./.github/actions/setup-maven
       - name: Build
         run: ./scripts/build_backend_version.sh
       - name: Release

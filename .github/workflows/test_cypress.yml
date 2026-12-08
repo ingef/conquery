@@ -28,13 +28,7 @@ jobs:
             frontend/pnpm-lock.yaml
 
       - name: Set up JDK
-        uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
-        with:
-          distribution: 'temurin'
-          java-version: '21'
-          overwrite-settings: false
-          cache: maven
-          cache-read-only: true
+        uses: ./.github/actions/setup-maven
 
       - name: Build Backend
         run: ./scripts/build_backend_no_version.sh
