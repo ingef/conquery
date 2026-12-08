@@ -66,7 +66,8 @@ public class LocalNamespaceHandler implements NamespaceHandler<LocalNamespace> {
 			ResolvedQuerySourceMapper sourceMapper = new ResolvedQuerySourceMapper(
 					resolvedQueryMapper,
 					new ResolvedFormMapper(resolvedQueryMapper),
-					new ResolvedTableExportMapper(clock, connection.getConnection().getPrimaryColumn()));
+					new ResolvedTableExportMapper(clock, connection.getConnection().getPrimaryColumn()),
+					environment.getValidator());
 			ResolvedTableExportAdapter tableExportAdapter = new ResolvedTableExportAdapter(
 					sourceMapper,
 					new TableExportSqlTranslator(dslContext));

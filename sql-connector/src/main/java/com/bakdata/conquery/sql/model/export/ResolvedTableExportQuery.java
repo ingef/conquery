@@ -1,6 +1,7 @@
 package com.bakdata.conquery.sql.model.export;
 
 import java.util.List;
+import jakarta.validation.Valid;
 
 import com.bakdata.conquery.sql.model.ResolvedQuerySource;
 import com.bakdata.conquery.sql.model.range.DateRange;
@@ -10,7 +11,7 @@ import com.bakdata.conquery.sql.model.result.ResultColumn;
 public record ResolvedTableExportQuery(
 		ResolvedQuerySource prerequisite,
 		DateRange dateRestriction,
-		List<ResolvedExportTable> tables,
+		List<@Valid ResolvedExportTable> tables,
 		List<ResultColumn> resultColumns
 ) {
 	public ResolvedTableExportQuery {

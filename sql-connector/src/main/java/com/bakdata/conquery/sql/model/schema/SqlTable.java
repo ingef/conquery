@@ -15,6 +15,7 @@ public record SqlTable(
 		@NotNull Name physicalName
 ) {
 
+	/** Leaves malformed names unset so Bean Validation can report them with the rest of the resolved query. */
 	public static SqlTable of(String logicalId, String... physicalName) {
 		if (physicalName == null
 				|| physicalName.length == 0

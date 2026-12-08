@@ -1,6 +1,7 @@
 package com.bakdata.conquery.sql.conversion;
 
 import java.util.List;
+import jakarta.validation.Validator;
 
 import com.bakdata.conquery.apiv1.query.ArrayConceptQuery;
 import com.bakdata.conquery.apiv1.query.ConceptQuery;
@@ -14,6 +15,7 @@ import com.bakdata.conquery.models.query.DateAggregationMode;
 import com.bakdata.conquery.sql.model.ResolvedQuerySource;
 import com.bakdata.conquery.sql.model.export.ResolvedTableExportQuery;
 import com.bakdata.conquery.sql.model.form.ResolvedFormQuery;
+import com.bakdata.conquery.sql.validation.ResolvedQueryValidation;
 import lombok.RequiredArgsConstructor;
 
 /** Recursively resolves every backend query shape that can be used as a SQL prerequisite. */
@@ -23,6 +25,7 @@ public final class ResolvedQuerySourceMapper {
 	private final ResolvedQueryMapper queryMapper;
 	private final ResolvedFormMapper formMapper;
 	private final ResolvedTableExportMapper tableExportMapper;
+	private final Validator validator;
 
 	public ResolvedQuerySource map(Query query) {
 		return switch (query) {
@@ -59,6 +62,9 @@ public final class ResolvedQuerySourceMapper {
 	}
 
 	public ResolvedTableExportQuery mapTableExport(TableExportQuery query) {
-		return tableExportMapper.map(query, map(query.getQuery()));
+		final ResolvedTableExportQuery export = tableExportMapper.map(query, map(query.getQuery()));
+		// Exports can be prerequisites of other SQL queries.
+		ResolvedQueryValidation.validate(export, validator);
+		return export;
 	}
 }

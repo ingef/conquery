@@ -2,6 +2,8 @@ package com.bakdata.conquery.sql.model.export;
 
 import java.util.List;
 import java.util.Optional;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 
 import com.bakdata.conquery.sql.model.operation.ResolvedFilter;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
@@ -12,7 +14,7 @@ import com.bakdata.conquery.sql.model.schema.SqlTable;
 public record ResolvedExportTable(
 		String conceptName,
 		String connectorName,
-		SqlTable table,
+		@NotNull @Valid SqlTable table,
 		ResolvedColumn primaryId,
 		ResolvedValidityDate validityDate,
 		String source,

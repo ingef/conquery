@@ -5,7 +5,6 @@ import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;
 import jakarta.validation.Validator;
 
-import com.bakdata.conquery.sql.model.ResolvedQuery;
 import lombok.NonNull;
 import lombok.experimental.UtilityClass;
 
@@ -13,8 +12,8 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public final class ResolvedQueryValidation {
 
-	public static void validate(@NonNull ResolvedQuery query, @NonNull Validator validator) {
-		final Set<ConstraintViolation<ResolvedQuery>> violations = validator.validate(query);
+	public static <T> void validate(@NonNull T query, @NonNull Validator validator) {
+		final Set<ConstraintViolation<T>> violations = validator.validate(query);
 		if (!violations.isEmpty()) {
 			throw new ConstraintViolationException(violations);
 		}

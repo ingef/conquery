@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import jakarta.validation.Validator;
 
 import com.bakdata.conquery.apiv1.query.ArrayConceptQuery;
 import com.bakdata.conquery.apiv1.query.ConceptQuery;
@@ -29,7 +30,7 @@ class ResolvedQuerySourceMapperTest {
 	private final ResolvedFormMapper formMapper = mock(ResolvedFormMapper.class);
 	private final ResolvedTableExportMapper tableExportMapper = mock(ResolvedTableExportMapper.class);
 	private final ResolvedQuerySourceMapper mapper = new ResolvedQuerySourceMapper(
-			queryMapper, formMapper, tableExportMapper);
+			queryMapper, formMapper, tableExportMapper, mock(Validator.class));
 
 	@Test
 	void shouldMapStandardAndArrayQuerySources() {
