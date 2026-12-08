@@ -1,5 +1,10 @@
 package com.bakdata.conquery.integration.sql.dialect;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.sql.ResultSet;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
@@ -13,9 +18,12 @@ import com.bakdata.conquery.integration.json.SqlTestDataImporter;
 import com.bakdata.conquery.integration.json.TestDataImporter;
 import com.bakdata.conquery.integration.sql.CsvTableImporter;
 import com.bakdata.conquery.mode.local.ManagedConnection;
+import com.bakdata.conquery.models.config.ConqueryConfig;
 import com.bakdata.conquery.models.config.DatabaseConnectionConfig;
 import com.bakdata.conquery.models.config.Dialect;
 import com.bakdata.conquery.sql.conversion.dialect.clickhouse.ClickhouseDialectBundle;
+import com.bakdata.conquery.sql.conversion.dialect.clickhouse.ClickhouseResultSetProcessor;
+import com.bakdata.conquery.sql.translate.dialect.clickhouse.ClickhouseTranslatorDialect;
 import com.google.common.base.Strings;
 import lombok.Getter;
 import lombok.SneakyThrows;
@@ -27,10 +35,12 @@ import org.jooq.Record;
 import org.jooq.RowN;
 import org.jooq.Table;
 import org.jooq.conf.ParamType;
+import org.jooq.impl.DSL;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DynamicNode;
 import org.junit.jupiter.api.Tag;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.testcontainers.clickhouse.ClickHouseContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -80,6 +90,35 @@ public class ClickhouseSqlIntegrationTests extends IntegrationTests {
 	@AfterAll
 	static void after() throws Exception {
 		managedConnection.stop();
+	}
+
+	@Test
+	@Tag(TestTags.INTEGRATION_SQL_BACKEND)
+	void shouldReadConceptValueArraysThroughJdbc() {
+		final Field<String> value = DSL.field(DSL.name("value"), String.class);
+		final ClickhouseTranslatorDialect dialect = new ClickhouseTranslatorDialect();
+		final ClickhouseResultSetProcessor reader = new ClickhouseResultSetProcessor(new ConqueryConfig());
+		final Table<?> distinct = dslContext.selectDistinct(value)
+				.from(DSL.table("(select arrayJoin(CAST(['20', '3', '20', NULL] AS Array(Nullable(String)))) as value)"))
+				.asTable("concept_values");
+		final String sql = dslContext.select(dialect.aggregateConceptValues(value, false), dialect.aggregateConceptValues(value, true))
+				.from(distinct).getSQL(ParamType.INLINED);
+
+		dslContext.connection(connection -> {
+			try (final Statement statement = connection.createStatement();
+				 final ResultSet result = statement.executeQuery(sql)) {
+				assertTrue(result.next());
+				assertEquals(List.of("20", "3"), reader.getStringList(result, 1));
+				assertEquals(List.of(3, 20), reader.getIntegerList(result, 2));
+			}
+			try (final Statement statement = connection.createStatement();
+				 final ResultSet result = statement.executeQuery(dslContext
+						 .select(dialect.aggregateConceptValues(DSL.field("CAST(NULL AS Nullable(String))", String.class), false))
+						 .getSQL(ParamType.INLINED))) {
+				assertTrue(result.next());
+				assertNull(reader.getStringList(result, 1));
+			}
+		});
 	}
 
 	@TestFactory

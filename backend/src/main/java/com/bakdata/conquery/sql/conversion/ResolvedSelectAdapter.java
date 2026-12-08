@@ -38,7 +38,7 @@ class ResolvedSelectAdapter {
 
 	static ResolvedSelect map(Select select, List<ResolvedColumn> conceptColumns, LocalDate endDate) {
 		return switch (select) {
-			case ConceptColumnSelect value -> new BuiltInSelects.ConceptValues(value.getName(), conceptColumns);
+			case ConceptColumnSelect value -> new BuiltInSelects.ConceptValues(value.getName(), conceptColumns, value.isAsIds());
 			case EventDateUnionSelect value -> new BuiltInSelects.EventDateUnion(value.getName());
 			case EventDurationSumSelect value -> new BuiltInSelects.EventDurationSum(value.getName());
 			case ExistsSelect value -> new BuiltInSelects.Exists(value.getName());

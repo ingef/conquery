@@ -67,8 +67,13 @@ public final class BuiltInSelects {
 	/** Aggregates the resolved concept-value columns across connector tables. */
 	public record ConceptValues(
 			@NotBlank String name,
-			@NotEmpty List<@NotNull @Valid ResolvedColumn> columns
+			@NotEmpty List<@NotNull @Valid ResolvedColumn> columns,
+			boolean asIds
 	) implements ResolvedSelect {
+
+		public ConceptValues(String name, List<ResolvedColumn> columns) {
+			this(name, columns, false);
+		}
 
 		public ConceptValues {
 			columns = ModelNormalization.immutableCopy(columns);

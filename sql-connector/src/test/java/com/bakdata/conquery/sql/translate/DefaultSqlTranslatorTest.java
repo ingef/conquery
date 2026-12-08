@@ -142,7 +142,7 @@ class DefaultSqlTranslatorTest {
 	}
 
 	@Test
-	void shouldApplyConceptSelectionAndResolveConceptIdsInTheConnector() {
+	void shouldKeepRawConceptValuesWhenAlsoResolvingConceptIds() {
 		SqlTable events = SqlTable.of("events", "catalog", "events");
 		ResolvedColumn conceptColumn = new ResolvedColumn(
 				"events.diagnosis", events, "diagnosis", MajorTypeId.STRING, true
@@ -171,11 +171,13 @@ class DefaultSqlTranslatorTest {
 				new ConceptNode(
 						"diagnosis",
 						List.of(connector),
-						List.of(new BuiltInSelects.ConceptValues("concept ids", List.of(conceptColumn))),
+						List.of(new BuiltInSelects.ConceptValues("concept ids", List.of(conceptColumn), true),
+								new BuiltInSelects.ConceptValues("raw values", List.of(conceptColumn))),
 						DateAggregationAction.BLOCK
 				),
 				false,
-				List.of(new ResultColumn("concept-ids", new ResultType.ListT(ResultType.Primitive.STRING)))
+				List.of(new ResultColumn("concept-ids", new ResultType.ListT(ResultType.Primitive.STRING)),
+						new ResultColumn("raw-values", new ResultType.ListT(ResultType.Primitive.STRING)))
 		);
 
 		TranslatedQuery compiled = new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT))
@@ -187,7 +189,10 @@ class DefaultSqlTranslatorTest {
 				compiled.sql()
 		);
 		assertTrue(compiled.sql().contains("coalesce(\"diagnosis_ids\".\"resolved_id\", 0)"), compiled.sql());
+		final String preprocessingProjection = compiled.sql().substring(0, compiled.sql().indexOf(" from "));
+		assertTrue(preprocessingProjection.contains("\"events\".\"diagnosis\""), compiled.sql());
 		assertEquals("concept-ids", compiled.columns().get(1).outputId());
+		assertEquals("raw-values", compiled.columns().get(2).outputId());
 	}
 
 	@Test

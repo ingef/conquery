@@ -9,7 +9,6 @@ import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.Table;
-import org.jooq.TableLike;
 import org.jooq.impl.DSL;
 
 /** SQL source built by joining connector values to their most-specific concept element. */
@@ -29,8 +28,8 @@ public record ConceptIdMappingSource(
 			boolean resolveConceptIds,
 			TranslatorDialect dialect
 	) {
-		if (includesRoot && !resolveConceptIds) {
-			return connectorTable;
+		if (includesRoot) {
+			return resolveConceptIds ? resolvedConceptIds(connectorTable, dialect) : connectorTable;
 		}
 
 		Condition conceptFilterCondition = includedLocalIds.isEmpty()
@@ -40,7 +39,7 @@ public record ConceptIdMappingSource(
 		return connectorTable.innerJoin(mapping.table()).on(joinCondition(dialect).and(conceptFilterCondition));
 	}
 
-	public TableLike<? extends Record> resolvedConceptIds(Table<Record> connectorTable, TranslatorDialect dialect) {
+	public Table<Record> resolvedConceptIds(Table<Record> connectorTable, TranslatorDialect dialect) {
 		return connectorTable.leftJoin(mapping.table()).on(joinCondition(dialect));
 	}
 

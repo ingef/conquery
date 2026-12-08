@@ -110,6 +110,14 @@ public class ClickhouseTranslatorDialect implements TranslatorDialect {
   }
 
   @Override
+  public Field<?> aggregateConceptValues(Field<String> value, boolean asIds) {
+    if (asIds) {
+      return field("groupArray(toInt32({0}))", Integer[].class, value);
+    }
+    return field("groupArray({0})", String[].class, value);
+  }
+
+  @Override
   public Collection<? extends OrderField<?>> orderByValidityDates(
       Function<Field<?>, ? extends SortField<?>> ordering, List<Field<?>> fields) {
     return List.of(

@@ -22,6 +22,7 @@ import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.SqlTable;
 import com.bakdata.conquery.sql.translate.conversion.select.SelectConversionContext.ConceptColumnSource;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
+import com.bakdata.conquery.sql.translate.dialect.clickhouse.ClickhouseTranslatorDialect;
 import com.bakdata.conquery.sql.translate.dialect.hana.HanaTranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
@@ -69,6 +70,29 @@ class ResolvedSelectConverterTest {
 		final QueryStep union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
 		assertEquals(1, union.getUnion().size());
 		assertFalse(union.isUnionAll());
+	}
+
+	@Test
+	void shouldRenderConceptValuesAsClickhouseArrays() {
+		final String sql = renderConceptValues(new ClickhouseTranslatorDialect(), SQLDialect.CLICKHOUSE, false);
+		assertTrue(sql.contains("groupArray("), sql);
+	}
+
+	@Test
+	void shouldKeepDelimitedConceptValuesOnHana() {
+		final String sql = renderConceptValues(new HanaTranslatorDialect(), SQLDialect.DEFAULT, false);
+		assertTrue(sql.toLowerCase(Locale.ROOT).contains("string_agg("), sql);
+		assertTrue(sql.contains(String.valueOf((char) 31)), sql);
+		assertEquals(sql, renderConceptValues(new HanaTranslatorDialect(), SQLDialect.DEFAULT, true));
+	}
+
+	private String renderConceptValues(TranslatorDialect dialect, SQLDialect sqlDialect, boolean asIds) {
+		final SelectConversionContext base = context();
+		final SelectConversionContext context = new SelectConversionContext(
+				dialect, base.nameGenerator(), base.tables(), base.ids(), base.validityDate(), base.alias());
+		final ConceptSqlSelects result = converter.conceptSelect(new BuiltInSelects.ConceptValues("value", List.of(VALUE), asIds), context);
+		final QueryStep aggregate = result.getAdditionalPredecessor().orElseThrow();
+		return DSL.using(sqlDialect).renderInlined(DSL.select(aggregate.getSelects().getSqlSelects().getFirst().toFields()));
 	}
 
 	@Test

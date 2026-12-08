@@ -6,15 +6,12 @@ import java.util.Optional;
 import java.util.stream.IntStream;
 
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
-import com.bakdata.conquery.sql.model.result.SqlResultEncoding;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
-import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.CteStep;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
-import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptSqlSelects;
@@ -33,7 +30,7 @@ public class ConceptColumnSelectConverter {
 	private enum CONCEPT_COLUMN_STEPS implements CteStep {
 
 		UNIONED_COLUMNS("unioned_columns"),
-		STRING_AGG("concept_column_aggregated");
+		AGGREGATED("concept_column_aggregated");
 
 		private final String suffix;
 	}
@@ -45,7 +42,7 @@ public class ConceptColumnSelectConverter {
 					ResolvedColumn column = select.columns().get(index);
 					SelectConversionContext.ConceptColumnSource source = preparedSource(context, index);
 					if (source != null) {
-						return new FieldWrapper<>(source.value().as(column.physicalName()));
+						return new FieldWrapper<>(source.value().as(select.asIds() ? context.alias() : column.physicalName()));
 					}
 					return SchemaSql.select(SchemaSql.tableName(column.table()).last(), column, Object.class);
 				})
@@ -67,27 +64,27 @@ public class ConceptColumnSelectConverter {
 		String alias = selectContext.alias();
 		QueryStep unionStep = createUnionConnectorConnectorsStep(select.columns(), connectorIndexes, alias, selectContext);
 
-		FieldWrapper<String> conceptColumnSelect = createConnectorColumnStringAgg(selectContext, unionStep, alias);
+		final Field<String> unionedColumn = DSL.field(DSL.name(unionStep.getCteName(), alias), String.class);
+		final FieldWrapper<?> conceptColumnSelect = new FieldWrapper<>(
+				selectContext.dialect().aggregateConceptValues(unionedColumn, select.asIds()).as(alias));
 		Selects unionStepSelects = unionStep.getQualifiedSelects();
 		Selects selects = Selects.builder()
 								 .ids(unionStepSelects.getIds())
 								 .sqlSelect(conceptColumnSelect)
 								 .build();
 
-		String stringAggCteName = nameGenerator.cteStepName(CONCEPT_COLUMN_STEPS.STRING_AGG, alias);
-		QueryStep stringAggStep = QueryStep.builder()
-										   .cteName(stringAggCteName)
+		String aggregateCteName = nameGenerator.cteStepName(CONCEPT_COLUMN_STEPS.AGGREGATED, alias);
+		QueryStep aggregateStep = QueryStep.builder()
+										   .cteName(aggregateCteName)
 										   .selects(selects)
 										   .fromTable(QueryStep.toTableLike(unionStep.getCteName()))
 										   .groupBy(unionStepSelects.getIds().toFields())
 										   .predecessor(unionStep)
 										   .build();
 
-		ExtractingSqlSelect<String> finalSelect = conceptColumnSelect.qualify(stringAggStep.getCteName());
-
 		return ConceptSqlSelects.builder()
-								.additionalPredecessor(Optional.of(stringAggStep))
-								.finalSelect(finalSelect)
+								.additionalPredecessor(Optional.of(aggregateStep))
+								.finalSelect(conceptColumnSelect.qualify(aggregateCteName))
 								.build();
 	}
 
@@ -138,14 +135,6 @@ public class ConceptColumnSelectConverter {
 
 	private static SelectConversionContext.ConceptColumnSource preparedSource(SelectConversionContext context, int index) {
 		return context.conceptColumnSources().isEmpty() ? null : context.conceptColumnSources().get(index);
-	}
-
-	private static FieldWrapper<String> createConnectorColumnStringAgg(SelectConversionContext selectContext, QueryStep unionStep, String alias) {
-		TranslatorDialect functionProvider = selectContext.dialect();
-		Field<String> unionedColumn = DSL.field(DSL.name(unionStep.getCteName(), alias), String.class);
-		return new FieldWrapper<>(
-				functionProvider.stringAggregation(unionedColumn, DSL.toChar(SqlResultEncoding.UNIT_SEPARATOR), List.of(unionedColumn)).as(alias)
-		);
 	}
 
 }

@@ -76,6 +76,11 @@ public interface TranslatorDialect {
 		throw new UnsupportedOperationException("String aggregation is not implemented by this dialect");
 	}
 
+	/** Encodes the distinct concept values for this dialect's result reader. */
+	default Field<?> aggregateConceptValues(Field<String> value, boolean asIds) {
+		return stringAggregation(value, DSL.toChar(SqlResultEncoding.UNIT_SEPARATOR), List.of(value));
+	}
+
 	default Collection<? extends OrderField<?>> orderByValidityDates(Function<Field<?>, ? extends SortField<?>> ordering, List<Field<?>> validityDateFields) {
 		throw new UnsupportedOperationException("Validity-date ordering is not implemented by this dialect");
 	}

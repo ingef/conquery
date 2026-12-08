@@ -60,6 +60,8 @@ class ConceptIdMappingSourceTest {
 				"\"events\" left outer join \"diagnosis_ids\" on \"diagnosis_ids\".\"code\" = \"events\".\"diagnosis\"",
 				render(resolved)
 		);
+		assertEquals(render(resolved), render(source.selectedConcepts(
+				EVENTS, Set.of(0, 4, 7), true, true, new HanaTranslatorDialect())));
 		assertEquals("coalesce(\"diagnosis_ids\".\"resolved_id\", 3)", render(source.resolvedIdOrRoot(3)));
 	}
 
