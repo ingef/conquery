@@ -148,7 +148,7 @@ class ResolvedConditionConverterTest {
 	}
 
 	private static String render(Condition condition) {
-		return DSL.using(SQLDialect.POSTGRES).renderInlined(condition).toLowerCase(Locale.ROOT);
+		return DSL.using(SQLDialect.DEFAULT).renderInlined(condition).toLowerCase(Locale.ROOT);
 	}
 
 	private record ExtensionCondition() implements ResolvedCondition {

@@ -9,6 +9,7 @@ import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.stream.Stream;
 
 import com.bakdata.conquery.TestTags;
@@ -21,8 +22,14 @@ import com.bakdata.conquery.mode.local.ManagedConnection;
 import com.bakdata.conquery.models.config.ConqueryConfig;
 import com.bakdata.conquery.models.config.DatabaseConnectionConfig;
 import com.bakdata.conquery.models.config.Dialect;
+import com.bakdata.conquery.models.datasets.MajorTypeId;
 import com.bakdata.conquery.sql.conversion.dialect.clickhouse.ClickhouseDialectBundle;
 import com.bakdata.conquery.sql.conversion.dialect.clickhouse.ClickhouseResultSetProcessor;
+import com.bakdata.conquery.sql.model.operation.BuiltInConditions;
+import com.bakdata.conquery.sql.model.operation.ResolvedCondition;
+import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
+import com.bakdata.conquery.sql.model.schema.SqlTable;
+import com.bakdata.conquery.sql.translate.conversion.condition.ResolvedConditionConverter;
 import com.bakdata.conquery.sql.translate.dialect.clickhouse.ClickhouseTranslatorDialect;
 import com.google.common.base.Strings;
 import lombok.Getter;
@@ -119,6 +126,28 @@ public class ClickhouseSqlIntegrationTests extends IntegrationTests {
 				assertNull(reader.getStringList(result, 1));
 			}
 		});
+	}
+
+	@Test
+	@Tag(TestTags.INTEGRATION_SQL_BACKEND)
+	void shouldMatchNullAndNonmatchingValuesUnderNegatedStringEquality() {
+		final Table<?> events = DSL.table("(select number as id, arrayElement(CAST([NULL, 'A', 'B'] AS Array(Nullable(String))), number + 1) as value from numbers(3))")
+				.as("events");
+		final Field<Long> id = DSL.field(DSL.name("events", "id"), Long.class);
+		final ResolvedColumn value = new ResolvedColumn("value", SqlTable.of("events", "events"), "value", MajorTypeId.STRING, true);
+		final ResolvedCondition equality = new BuiltInConditions.StringValues(value, Set.of("A"));
+		final ResolvedCondition singleton = new BuiltInConditions.AllOf(List.of(equality));
+		final ResolvedCondition negated = new BuiltInConditions.Not(singleton);
+		final ResolvedCondition multiple = new BuiltInConditions.AllOf(List.of(equality, equality));
+		final ResolvedConditionConverter converter = new ResolvedConditionConverter();
+		final ClickhouseTranslatorDialect dialect = new ClickhouseTranslatorDialect();
+
+		assertEquals(List.of(0L, 2L), dslContext.select(id).from(events)
+				.where(converter.convert(negated, dialect)).orderBy(id).fetch(id));
+		assertEquals(List.of(1L), dslContext.select(id).from(events)
+				.where(converter.convert(new BuiltInConditions.Not(negated), dialect)).orderBy(id).fetch(id));
+		assertEquals(List.of(2L), dslContext.select(id).from(events)
+				.where(converter.convert(new BuiltInConditions.Not(multiple), dialect)).orderBy(id).fetch(id));
 	}
 
 	@TestFactory

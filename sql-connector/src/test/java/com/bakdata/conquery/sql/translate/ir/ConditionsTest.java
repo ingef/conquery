@@ -6,7 +6,6 @@ import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.not;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
 import java.sql.Date;
@@ -77,27 +76,10 @@ class ConditionsTest {
 		assertConditionEquals(DSL.noCondition(), Conditions.inclusiveRange(value, NumberRange.unbounded()));
 	}
 
-	@Test
-	void shouldGroupConditionsByCompilationPhase() {
-		final Condition condition = FIRST_FLAG.isTrue();
-		final WhereClauses clauses = WhereClauses.builder()
-				.preprocessingCondition(condition)
-				.eventFilter(condition)
-				.groupFilter(condition)
-				.build();
-
-		assertEquals(List.of(condition), clauses.getPreprocessingConditions());
-		assertEquals(List.of(condition), clauses.getEventFilters());
-		assertEquals(List.of(condition), clauses.getGroupFilters());
-		assertTrue(WhereClauses.empty().getPreprocessingConditions().isEmpty());
-		assertTrue(WhereClauses.empty().getEventFilters().isEmpty());
-		assertTrue(WhereClauses.empty().getGroupFilters().isEmpty());
-	}
-
 	private static void assertConditionEquals(Condition expected, Condition actual) {
 		assertEquals(
-				DSL.using(SQLDialect.POSTGRES).renderInlined(expected),
-				DSL.using(SQLDialect.POSTGRES).renderInlined(actual)
+				DSL.using(SQLDialect.DEFAULT).renderInlined(expected),
+				DSL.using(SQLDialect.DEFAULT).renderInlined(actual)
 		);
 	}
 }

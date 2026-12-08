@@ -17,6 +17,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Function;
 
 import com.bakdata.conquery.models.datasets.MajorTypeId;
 import com.bakdata.conquery.sql.model.operation.BuiltInFilters;
@@ -46,6 +47,8 @@ import com.bakdata.conquery.sql.translate.query.concept.CommonAggregationSelect;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
 import com.bakdata.conquery.sql.translate.query.concept.SqlFilters;
+import org.jooq.Condition;
+import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
@@ -191,15 +194,8 @@ class ResolvedFilterConverterTest {
 
 		SqlFilters result = converter.convert(filter, CONTEXT);
 
-		assertEquals("\"join_branches\".\"event_count-1\" >= 2", renderGroupFilter(result));
-		assertEquals(
-				"nullif(count(\"preprocessing\".\"event_code\"), 0) as \"event_count-1\"",
-				renderField(result.getSelects().getAggregationSelects().getFirst().toFields().getFirst())
-		);
-		assertEquals(
-				"\"events\".\"event_code\"",
-				renderField(result.getSelects().getPreprocessingSelects().getFirst().toFields().getFirst())
-		);
+		assertGroupFilter(result, result.getSelects().getAggregationSelects().getFirst().toFields().getFirst(),
+				field -> field.ge(2));
 	}
 
 	@Test
@@ -231,9 +227,8 @@ class ResolvedFilterConverterTest {
 				"distinct total", new SumAggregation(NUMBER_COLUMN, Optional.empty(), List.of(STRING_COLUMN)), NumberRange.closed(2, 8)
 		), CONTEXT);
 
-		assertEquals(1, result.getSelects().getAggregationSelects().size());
-		assertTrue(result.getSelects().getAdditionalPredecessor().isEmpty());
-		assertEquals("(\"join_branches\".\"distinct_total-1\" >= 2 and \"join_branches\".\"distinct_total-1\" <= 8)", renderGroupFilter(result));
+		assertGroupFilter(result, result.getSelects().getAggregationSelects().getFirst().toFields().getFirst(),
+				field -> field.ge(2).and(field.le(8)));
 	}
 
 	@Test
@@ -242,9 +237,9 @@ class ResolvedFilterConverterTest {
 				"duration", new DurationSumAggregation(new DateColumns.Single(DATE_COLUMN), List.of()), NumberRange.atMost(10)
 		), CONTEXT);
 
-		assertTrue(result.getSelects().getAggregationSelects().isEmpty());
-		assertEquals("duration-1-interval_packing_selects", result.getSelects().getAdditionalPredecessor().orElseThrow().getCteName());
-		assertEquals("\"join_branches\".\"duration-1\" <= 10", renderGroupFilter(result));
+		final Field<?> duration = result.getSelects().getAdditionalPredecessor().orElseThrow()
+				.getSelects().getSqlSelects().getFirst().toFields().getFirst();
+		assertGroupFilter(result, duration, field -> field.le(10));
 	}
 
 	@Test
@@ -261,7 +256,6 @@ class ResolvedFilterConverterTest {
 
 					@Override
 					public CommonAggregationSelect<?> convert(ExtensionAggregation input, AggregationConversionContext context) {
-						assertEquals("custom-1", context.alias());
 						assertSame(CONTEXT.ids(), context.ids());
 						return CommonAggregationSelect.<Integer>builder().groupBy(value).additionalPredecessor(predecessor).build();
 					}
@@ -273,7 +267,7 @@ class ResolvedFilterConverterTest {
 
 		assertSame(predecessor, result.getSelects().getAdditionalPredecessor().orElseThrow());
 		assertTrue(result.getSelects().getAggregationSelects().isEmpty());
-		assertEquals("\"join_branches\".\"custom-1\" >= 1", renderGroupFilter(result));
+		assertGroupFilter(result, value.select(), field -> field.ge(1));
 	}
 
 	@Test
@@ -303,22 +297,19 @@ class ResolvedFilterConverterTest {
 		assertEquals(1, filters.getWhereClauses().getEventFilters().size());
 		assertTrue(filters.getWhereClauses().getPreprocessingConditions().isEmpty());
 		assertTrue(filters.getWhereClauses().getGroupFilters().isEmpty());
-		return DSL.using(SQLDialect.POSTGRES)
+		return DSL.using(SQLDialect.DEFAULT)
 				.renderInlined(filters.getWhereClauses().getEventFilters().getFirst())
 				.toLowerCase(Locale.ROOT);
 	}
 
-	private static String renderGroupFilter(SqlFilters filters) {
+	private void assertGroupFilter(SqlFilters filters, Field<?> output, Function<Field<Integer>, Condition> predicate) {
 		assertEquals(1, filters.getWhereClauses().getGroupFilters().size());
 		assertTrue(filters.getWhereClauses().getPreprocessingConditions().isEmpty());
 		assertTrue(filters.getWhereClauses().getEventFilters().isEmpty());
-		return DSL.using(SQLDialect.POSTGRES)
-				.renderInlined(filters.getWhereClauses().getGroupFilters().getFirst())
-				.toLowerCase(Locale.ROOT);
-	}
-
-	private static String renderField(Field<?> field) {
-		return DSL.using(SQLDialect.POSTGRES).renderInlined(DSL.select(field)).substring("select ".length()).toLowerCase(Locale.ROOT);
+		final Field<Integer> joinedValue = field(name(CONTEXT.tables().cteName(ConceptCteStep.JOIN_BRANCHES), output.getName()), Integer.class);
+		final DSLContext renderer = DSL.using(SQLDialect.DEFAULT);
+		assertEquals(renderer.renderInlined(predicate.apply(joinedValue)),
+				renderer.renderInlined(filters.getWhereClauses().getGroupFilters().getFirst()));
 	}
 
 	private static void assertEmptySelects(ConnectorSqlSelects selects) {

@@ -41,12 +41,15 @@ public final class ResolvedConditionConverter {
 	}
 
 	Condition convertNegated(ResolvedCondition condition, TranslatorDialect dialect) {
+		// Dispatch the original tree so ambiguous converters are still detected inside NOT.
 		final Condition converted = convert(condition, dialect);
 		ResolvedCondition effectiveCondition = condition;
 		while (effectiveCondition instanceof BuiltInConditions.AllOf allOf && allOf.conditions().size() == 1) {
 			effectiveCondition = allOf.conditions().getFirst();
 		}
 		if (effectiveCondition instanceof BuiltInConditions.StringValues values) {
+			// SQL NOT leaves NULL unknown. Legacy string equality includes NULL rows under negation,
+			// and a singleton conjunction inherits its child's negation behavior.
 			final Field<String> field = SchemaSql.field(values.column(), String.class);
 			return converted.not().or(field.isNull());
 		}
