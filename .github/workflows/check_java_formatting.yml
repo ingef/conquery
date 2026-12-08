@@ -22,7 +22,5 @@ jobs:
           submodules: true
       - name: Set up JDK
         uses: ./.github/actions/setup-maven
-        with:
-          overwrite-settings: 'true'
       - name: Check Java source hygiene
         run: mvn -B -ntp spotless:check

@@ -5,9 +5,6 @@ inputs:
   cache-read-only:
     description: Restore the Maven cache without saving changes.
     default: 'true'
-  overwrite-settings:
-    description: Overwrite an existing Maven settings.xml.
-    default: 'false'
 
 runs:
   using: composite
@@ -18,7 +15,7 @@ runs:
       with:
         distribution: temurin
         java-version: '21'
-        overwrite-settings: ${{ inputs.overwrite-settings }}
+        overwrite-settings: false
         cache: maven
         cache-read-only: ${{ inputs.cache-read-only }}
 
