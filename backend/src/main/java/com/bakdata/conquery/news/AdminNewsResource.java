@@ -16,6 +16,7 @@ import jakarta.ws.rs.Produces;
 import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
+import io.dropwizard.jersey.errors.ErrorMessage;
 import lombok.RequiredArgsConstructor;
 
 @Path("news")
@@ -34,7 +35,14 @@ public class AdminNewsResource {
 	@POST
 	@Consumes(MediaType.APPLICATION_JSON)
 	public Response addNewsItem(@NotNull @Valid NewsItem newsItem) throws IOException {
-		newsService.addNewsItem(newsItem);
+		try {
+			newsService.addNewsItem(newsItem);
+		}
+		catch (IllegalArgumentException exception) {
+			return Response.status(Response.Status.BAD_REQUEST)
+					.entity(new ErrorMessage(Response.Status.BAD_REQUEST.getStatusCode(), exception.getMessage()))
+					.build();
+		}
 		return Response.status(Response.Status.CREATED).entity(toAdminNewsItem(newsItem)).build();
 	}
 

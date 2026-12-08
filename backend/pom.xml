@@ -313,7 +313,7 @@
         <dependency>
             <groupId>org.keycloak</groupId>
             <artifactId>keycloak-authz-client</artifactId>
-            <version>19.0.1</version>
+            <version>26.0.12</version>
         </dependency>
         <dependency>
             <groupId>org.apache.arrow</groupId>
@@ -360,7 +360,7 @@
         <dependency>
             <groupId>com.google.auto.service</groupId>
             <artifactId>auto-service</artifactId>
-            <version>1.0.1</version>
+            <version>1.1.1</version>
         </dependency>
         <dependency>
             <groupId>org.jooq</groupId>

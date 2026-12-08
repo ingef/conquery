@@ -106,10 +106,31 @@ public class AdminDatasetResource {
 		processor.addSecondaryId(namespace, secondaryId);
 	}
 
+	@GET
+	@Path("secondaryId")
+	public List<SecondaryIdDescriptionId> listSecondaryIds() {
+		return namespace.getStorage()
+						.getSecondaryIds()
+						.map(SecondaryIdDescription::getId)
+						.collect(Collectors.toList());
+	}
+
+	@GET
+	@Path("secondaryId/{" + SECONDARY_ID + "}")
+	public SecondaryIdDescription getSecondaryId(@PathParam(SECONDARY_ID) SecondaryIdDescriptionId secondaryId) {
+		return secondaryId.resolve();
+	}
+
 	@POST
 	@Path("preview")
 	public void setPreviewConfig(PreviewConfig previewConfig) {
 		processor.setPreviewConfig(previewConfig, namespace);
+	}
+
+	@GET
+	@Path("preview")
+	public PreviewConfig getPreviewConfig() {
+		return namespace.getStorage().getPreviewConfig();
 	}
 
 	@DELETE
@@ -123,6 +144,21 @@ public class AdminDatasetResource {
 	@Path("internToExtern")
 	public void addInternToExternMapping(InternToExternMapper internToExternMapper) {
 		processor.addInternToExternMapping(namespace, internToExternMapper);
+	}
+
+	@GET
+	@Path("internToExtern")
+	public List<InternToExternMapperId> listInternToExternMappings() {
+		return namespace.getStorage()
+						.getInternToExternMappers()
+						.map(InternToExternMapper::getId)
+						.collect(Collectors.toList());
+	}
+
+	@GET
+	@Path("internToExtern/{" + INTERN_TO_EXTERN_ID + "}")
+	public InternToExternMapper getInternToExternMapping(@PathParam(INTERN_TO_EXTERN_ID) InternToExternMapperId internToExternMapper) {
+		return internToExternMapper.resolve();
 	}
 
 
@@ -212,6 +248,12 @@ public class AdminDatasetResource {
 	@Path("structure")
 	public void setStructure(@NotNull @Valid StructureNode[] structure) {
 		processor.setStructure(namespace, structure);
+	}
+
+	@GET
+	@Path("structure")
+	public StructureNode[] getStructure() {
+		return namespace.getStorage().getStructure();
 	}
 
 
