@@ -32,7 +32,7 @@ import org.mockserver.model.MediaType;
 @Slf4j
 public class IdpDelegatingAccessTokenCreatorTest {
 	@RegisterExtension
-	private static final MockServerExtension OIDC_SERVER = new MockServerExtension(ClientAndServer.startClientAndServer(1080), IdpDelegatingAccessTokenCreatorTest::initOIDCServer);
+	private static final MockServerExtension OIDC_SERVER = new MockServerExtension(ClientAndServer.startClientAndServer(), IdpDelegatingAccessTokenCreatorTest::initOIDCServer);
 
 	private static final IntrospectionDelegatingRealmFactory CONFIG = new IntrospectionDelegatingRealmFactory();
 	private static final Validator VALIDATOR = BaseValidator.newValidator();
