@@ -30,7 +30,7 @@ info:
 
     Caution: The examples in this spec are used by a mock server in the ExternalFormBackendTest. Changes here might fail that test.
 servers:
-  - url: '{protocol}://{serverAndPort}:{port}/{basePath}'
+  - url: '{protocol}://{serverAndPort}/{basePath}'
     variables:
       protocol:
         default: https

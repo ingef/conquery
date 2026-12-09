@@ -206,13 +206,8 @@
         </dependency>
         <dependency>
             <groupId>org.mock-server</groupId>
-            <artifactId>mockserver-netty</artifactId>
-            <version>${mock-server.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.mock-server</groupId>
-            <artifactId>mockserver-client-java</artifactId>
+            <!-- The shaded artifact isolates MockServer's dependencies from Dropwizard's managed versions. -->
+            <artifactId>mockserver-netty-no-dependencies</artifactId>
             <version>${mock-server.version}</version>
             <scope>test</scope>
         </dependency>
