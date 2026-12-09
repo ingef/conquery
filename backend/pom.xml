@@ -11,7 +11,7 @@
     <artifactId>backend</artifactId>
 
     <properties>
-        <mock-server.version>5.11.1</mock-server.version>
+        <mock-server.version>9.4.0</mock-server.version>
         <apache-poi.version>5.4.1</apache-poi.version>
         <apache-arrow.version>20.0.0</apache-arrow.version>
         <apache-parquet.version>1.18.1</apache-parquet.version>
@@ -211,13 +211,8 @@
         </dependency>
         <dependency>
             <groupId>org.mock-server</groupId>
-            <artifactId>mockserver-netty</artifactId>
-            <version>${mock-server.version}</version>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.mock-server</groupId>
-            <artifactId>mockserver-client-java</artifactId>
+            <!-- The shaded artifact isolates MockServer's dependencies from Dropwizard's managed versions. -->
+            <artifactId>mockserver-netty-no-dependencies</artifactId>
             <version>${mock-server.version}</version>
             <scope>test</scope>
         </dependency>

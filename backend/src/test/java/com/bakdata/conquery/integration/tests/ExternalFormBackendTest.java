@@ -217,7 +217,7 @@ public class ExternalFormBackendTest implements ProgrammaticIntegrationTest {
 	@NotNull
 	private URI createFormServer() {
 		log.info("Starting mock form backend server");
-		formBackend = ClientAndServer.startClientAndServer(1080);
+		formBackend = ClientAndServer.startClientAndServer();
 
 		final URI baseURI = URI.create(String.format("http://127.0.0.1:%d", formBackend.getPort()));
 
