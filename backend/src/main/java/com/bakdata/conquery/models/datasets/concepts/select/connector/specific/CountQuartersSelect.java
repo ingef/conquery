@@ -9,7 +9,7 @@ import com.bakdata.conquery.models.datasets.concepts.DaterangeSelectOrFilter;
 import com.bakdata.conquery.models.datasets.concepts.select.Select;
 import com.bakdata.conquery.models.identifiable.ids.specific.ColumnId;
 import com.bakdata.conquery.models.query.queryplan.aggregators.Aggregator;
-import com.bakdata.conquery.models.query.queryplan.aggregators.specific.CountQuartersOfDatesAggregator;
+import com.bakdata.conquery.models.query.queryplan.aggregators.specific.CountQuartersAggregator;
 import com.bakdata.conquery.models.types.ResultType;
 import com.bakdata.conquery.sql.execution.ResultSetProcessor;
 import com.fasterxml.jackson.annotation.JsonCreator;
@@ -46,7 +46,7 @@ public class CountQuartersSelect extends Select implements DaterangeSelectOrFilt
 	public Aggregator<?> createAggregator() {
 		final Column column = getColumn().resolve();
 		//TODO missing case for start/end
-		return new CountQuartersOfDatesAggregator(column);
+		return new CountQuartersAggregator(column);
 	}
 
 	@Override
