@@ -1,0 +1,39 @@
+name: Set up Java and Maven
+description: Restore the Maven repository, falling back to an older cache after POM changes.
+
+inputs:
+  cache-read-only:
+    description: Restore the Maven cache without saving changes.
+    default: 'true'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up JDK and restore the exact Maven cache
+      id: java
+      uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+      with:
+        distribution: temurin
+        java-version: '21'
+        overwrite-settings: false
+        cache: maven
+        cache-read-only: ${{ inputs.cache-read-only }}
+
+    - name: Prepare Maven cache fallback
+      id: fallback
+      if: steps.java.outputs.cache-hit == 'false' && steps.java.outputs.cache-primary-key != ''
+      shell: bash
+      env:
+        MAVEN_CACHE_KEY: ${{ steps.java.outputs.cache-primary-key }}
+      run: |
+        # Cache versions include the path string. Use the same absolute path as setup-java.
+        printf 'path=%s/.m2/repository\n' "$HOME" >> "$GITHUB_OUTPUT"
+        printf 'key-prefix=%s-\n' "${MAVEN_CACHE_KEY%-*}" >> "$GITHUB_OUTPUT"
+
+    - name: Restore a previous Maven cache
+      if: steps.fallback.outcome == 'success'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.fallback.outputs.path }}
+        key: ${{ steps.java.outputs.cache-primary-key }}
+        restore-keys: ${{ steps.fallback.outputs.key-prefix }}
