@@ -41,20 +41,21 @@
         </resources>
         <plugins>
             <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-jar-plugin</artifactId>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>build-helper-maven-plugin</artifactId>
+                <version>3.6.2</version>
                 <executions>
                     <execution>
-                        <id>tests</id>
+                        <id>add-shared-test-harness</id>
                         <goals>
-                            <goal>test-jar</goal>
+                            <goal>add-test-source</goal>
                         </goals>
                         <configuration>
-                            <excludes>
-                                <exclude>tests/**/*</exclude>
-                                <exclude>com/bakdata/conquery/frontend/form/**/*</exclude>
-                                <exclude>com/bakdata/conquery/integration/ConqueryIntegrationTests</exclude>
-                            </excludes>
+                            <skipAddTestSource>${maven.test.skip}</skipAddTestSource>
+                            <!-- The harness depends on backend, so share its sources to avoid a reactor cycle. -->
+                            <sources>
+                                <source>${project.basedir}/../backend-test-support/src/main/java</source>
+                            </sources>
                         </configuration>
                     </execution>
                 </executions>
@@ -355,7 +356,6 @@
         <dependency>
             <groupId>com.google.auto.service</groupId>
             <artifactId>auto-service</artifactId>
-            <version>1.1.1</version>
         </dependency>
         <dependency>
             <groupId>org.jooq</groupId>
@@ -436,7 +436,6 @@
         <dependency>
             <groupId>org.awaitility</groupId>
             <artifactId>awaitility</artifactId>
-            <version>4.4.0</version>
             <scope>test</scope>
         </dependency>
         <dependency>

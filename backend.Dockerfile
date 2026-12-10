@@ -13,7 +13,9 @@ WORKDIR /app
 
 # Fetch dependencies first
 COPY ./pom.xml .
+COPY ./build-parent/pom.xml ./build-parent/
 COPY ./backend/pom.xml ./backend/
+COPY ./backend-test-support/pom.xml ./backend-test-support/
 COPY ./executable/pom.xml ./executable/
 COPY ./autodoc/pom.xml ./autodoc/
 COPY ./news-service/pom.xml ./news-service/
