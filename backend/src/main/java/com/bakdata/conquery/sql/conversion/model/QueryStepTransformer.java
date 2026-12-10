@@ -3,7 +3,7 @@ package com.bakdata.conquery.sql.conversion.model;
 import java.util.List;
 import java.util.stream.Stream;
 
-import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.conversion.dialect.DateRangeFunctions;
 import lombok.RequiredArgsConstructor;
 import org.jooq.*;
 import org.jooq.Record;
@@ -20,11 +20,11 @@ public class QueryStepTransformer {
 	/**
 	 * Converts a given {@link QueryStep} into an executable SELECT statement.
 	 */
-	public Select<Record> toSelectQuery(QueryStep queryStep, SqlFunctionProvider functionProvider) {
+	public Select<Record> toSelectQuery(QueryStep queryStep, DateRangeFunctions dateRangeFunctions) {
 
-		List<Field<?>> finalRepresentation = queryStep.getSelects().toFinalRepresentation(functionProvider, queryStep.isForTableExport());
+		final List<Field<?>> finalRepresentation = queryStep.getSelects().toFinalRepresentation(dateRangeFunctions, queryStep.isForTableExport());
 
-		SelectConditionStep<Record> queryBase = this.dslContext.with(constructPredecessorCteList(queryStep, functionProvider))
+		SelectConditionStep<Record> queryBase = this.dslContext.with(constructPredecessorCteList(queryStep, dateRangeFunctions))
 				.select(finalRepresentation)
 				.from(queryStep.getFromTables())
 				.where(queryStep.getConditions());
@@ -37,39 +37,41 @@ public class QueryStepTransformer {
 
 		// union
 		if (queryStep.isUnion()) {
-			return union(queryStep, grouped, functionProvider);
+			return union(queryStep, grouped, dateRangeFunctions);
 		}
 
 		return grouped;
 	}
 
-	private List<CommonTableExpression<Record>> constructPredecessorCteList(QueryStep queryStep, SqlFunctionProvider functionProvider) {
-		return predecessorCtes(queryStep, functionProvider)
+	private List<CommonTableExpression<Record>> constructPredecessorCteList(QueryStep queryStep, DateRangeFunctions dateRangeFunctions) {
+		return predecessorCtes(queryStep, dateRangeFunctions)
 				.toList();
 	}
 
-	private List<CommonTableExpression<Record>> toCteList(QueryStep queryStep, SqlFunctionProvider functionProvider) {
+	private List<CommonTableExpression<Record>> toCteList(QueryStep queryStep, DateRangeFunctions dateRangeFunctions) {
 		return Stream.concat(
-				this.predecessorCtes(queryStep, functionProvider),
-				Stream.of(toCte(queryStep, functionProvider))
+				this.predecessorCtes(queryStep, dateRangeFunctions),
+				Stream.of(toCte(queryStep, dateRangeFunctions))
 		).toList();
 	}
 
-	private Stream<CommonTableExpression<Record>> predecessorCtes(QueryStep queryStep, SqlFunctionProvider functionProvider) {
+	private Stream<CommonTableExpression<Record>> predecessorCtes(QueryStep queryStep, DateRangeFunctions dateRangeFunctions) {
 		return queryStep.getPredecessors().stream()
-				.flatMap(predecessor -> toCteList(predecessor, functionProvider).stream());
+				.flatMap(predecessor -> toCteList(predecessor, dateRangeFunctions).stream());
 	}
 
-	private CommonTableExpression<Record> toCte(QueryStep queryStep, SqlFunctionProvider functionProvider) {
-		Select<Record> selectStep = toSelectStep(queryStep, functionProvider);
+	private CommonTableExpression<Record> toCte(QueryStep queryStep, DateRangeFunctions dateRangeFunctions) {
+		final Select<Record> selectStep = toSelectStep(queryStep, dateRangeFunctions);
 		return DSL.name(queryStep.getCteName()).as(selectStep);
 	}
 
-	private Select<Record> toSelectStep(QueryStep queryStep, SqlFunctionProvider functionProvider) {
+	private Select<Record> toSelectStep(QueryStep queryStep, DateRangeFunctions dateRangeFunctions) {
 
 		SelectSelectStep<Record> selectClause;
 
-		List<Field<?>> allSelects = queryStep.isForTableExport() ? queryStep.getSelects().toFinalRepresentation(functionProvider, true) : queryStep.getSelects().all();
+		final List<Field<?>> allSelects = queryStep.isForTableExport()
+				? queryStep.getSelects().toFinalRepresentation(dateRangeFunctions, true)
+				: queryStep.getSelects().all();
 
 		if (queryStep.isSelectDistinct()) {
 			selectClause = dslContext.selectDistinct(allSelects);
@@ -84,19 +86,19 @@ public class QueryStepTransformer {
 		}
 
 		if (queryStep.isUnion()) {
-			selectStep = union(queryStep, selectStep, functionProvider);
+			selectStep = union(queryStep, selectStep, dateRangeFunctions);
 		}
 
 		return selectStep;
 	}
 
-	private Select<Record> union(QueryStep queryStep, Select<Record> base, SqlFunctionProvider functionProvider) {
+	private Select<Record> union(QueryStep queryStep, Select<Record> base, DateRangeFunctions dateRangeFunctions) {
 		for (QueryStep unionStep : queryStep.getUnion()) {
 			Select<Record> selectStep =
 					queryStep.isForTableExport() ?
 							// TODO this feels like a leaked abstraction, but i am not able to find the proper injection layer at the moment.
-							toSelectQuery(unionStep, functionProvider) :
-							toSelectStep(unionStep, functionProvider);
+							toSelectQuery(unionStep, dateRangeFunctions) :
+							toSelectStep(unionStep, dateRangeFunctions);
 
 			if (queryStep.isUnionAll()) {
 				base = base.unionAll(selectStep);

@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.time.temporal.IsoFields;
 
 import com.bakdata.conquery.models.common.CDate;
+import com.bakdata.conquery.models.common.daterange.CDateRange;
 import com.bakdata.conquery.models.datasets.Column;
 import com.bakdata.conquery.models.events.Bucket;
 import com.bakdata.conquery.models.query.QueryExecutionContext;
@@ -17,11 +18,11 @@ import lombok.ToString;
  * Count the number of distinct quarters of the related events. Implementation is specific for LocalDates
  */
 @ToString(callSuper = true, onlyExplicitlyIncluded = true)
-public class CountQuartersOfDatesAggregator extends SingleColumnAggregator<Long> {
+public class CountQuartersAggregator extends SingleColumnAggregator<Long> {
 
 	private final IntSet quarters = new IntOpenHashSet();
 
-	public CountQuartersOfDatesAggregator(Column column) {
+	public CountQuartersAggregator(Column column) {
 		super(column);
 	}
 
@@ -36,8 +37,27 @@ public class CountQuartersOfDatesAggregator extends SingleColumnAggregator<Long>
 			return;
 		}
 
-		LocalDate date = CDate.toLocalDate(bucket.getDate(event, getColumn()));
-		quarters.add(date.getYear() * 4 + date.get(IsoFields.QUARTER_OF_YEAR));
+		CDateRange dateRange = bucket.getAsDateRange(event, getColumn());
+
+		if (dateRange.isAll()) {
+			return;
+		}
+
+		// shallowly handle open date-ranges, without consulting date-restriction because they are not explicitly ValidityDates
+		if (dateRange.isAtLeast()) {
+			dateRange = CDateRange.exactly(dateRange.getMinValue());
+		} else if (dateRange.isAtMost()) {
+			dateRange = CDateRange.exactly(dateRange.getMaxValue());
+		}
+
+		final LocalDate start = CDate.toLocalDate(dateRange.getMinValue());
+		final LocalDate end = CDate.toLocalDate(dateRange.getMaxValue());
+		final int startQuarter = start.getYear() * 4 + start.get(IsoFields.QUARTER_OF_YEAR);
+		final int endQuarter = end.getYear() * 4 + end.get(IsoFields.QUARTER_OF_YEAR);
+
+		for (int quarter = startQuarter; quarter <= endQuarter; quarter++) {
+			quarters.add(quarter);
+		}
 	}
 
 	@Override

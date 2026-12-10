@@ -5,7 +5,6 @@ import static com.bakdata.conquery.sql.conversion.forms.FormConstants.INDEX_STAR
 import static com.bakdata.conquery.sql.conversion.forms.FormConstants.INDEX_START_POSITIVE;
 
 import java.sql.Date;
-import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -45,13 +44,9 @@ class RelativeStratification {
 
 		//TODO why does this not have a conversion context?
 
-		// we want to create the stratification for each distinct validity date range of an entity,
-		// so we first need to unnest the validity date in case it is a multirange
 		Preconditions.checkArgument(baseStep.getSelects().getValidityDate().isPresent(), "Base step must contain a validity date");
-		String unnestCteName = FormCteStep.UNNEST_DATES.getSuffix();
-		QueryStep withUnnestedValidityDate = functionProvider.unnestDaterange(baseStep.getSelects().getValidityDate().get(), baseStep, unnestCteName);
 
-		QueryStep indexSelectorStep = createIndexSelectorStep(form, withUnnestedValidityDate);
+		final QueryStep indexSelectorStep = createIndexSelectorStep(form, baseStep);
 		QueryStep indexStartStep = createIndexStartStep(form, indexSelectorStep);
 		QueryStep totalBoundsStep = createTotalBoundsStep(form, indexStartStep);
 
@@ -60,12 +55,7 @@ class RelativeStratification {
 									 .map(resolution -> createResolutionTable(totalBoundsStep, resolution, form, context))
 									 .toList();
 
-		List<QueryStep> predecessors = new ArrayList<>();
-		predecessors.add(baseStep);
-		if (baseStep != withUnnestedValidityDate) {
-			predecessors.add(withUnnestedValidityDate);
-		}
-		predecessors.addAll(List.of(indexSelectorStep, indexStartStep, totalBoundsStep));
+		final List<QueryStep> predecessors = List.of(baseStep, indexSelectorStep, indexStartStep, totalBoundsStep);
 
 		return StratificationTableFactory.unionResolutionTables(tables, predecessors, context);
 	}

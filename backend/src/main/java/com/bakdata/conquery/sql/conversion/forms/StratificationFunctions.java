@@ -25,8 +25,9 @@ import com.bakdata.conquery.apiv1.forms.export_form.ExportForm;
 import com.bakdata.conquery.apiv1.query.TemporalSamplerFactory;
 import com.bakdata.conquery.models.forms.util.CalendarUnit;
 import com.bakdata.conquery.sql.conversion.SharedAliases;
+import com.bakdata.conquery.sql.conversion.dialect.DateArithmeticFunctions;
+import com.bakdata.conquery.sql.conversion.dialect.DateRangeFunctions;
 import com.bakdata.conquery.sql.conversion.dialect.Interval;
-import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
 import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
 import com.bakdata.conquery.sql.conversion.model.PartitioningUtil;
 import com.bakdata.conquery.sql.conversion.model.SqlIdColumns;
@@ -36,99 +37,164 @@ import org.jooq.Record;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
 
-public abstract class StratificationFunctions {
+public interface StratificationFunctions extends DateArithmeticFunctions {
 
-	public ColumnDateRange ofStartAndEnd(Field<Date> start, Field<Date> end) {
-		return ColumnDateRange.of(start, end); // needs to be overwritten for dialects that support single-column ranges
+	Field<Integer> castToInteger(Field<?> field);
+
+	<T> Field<T> random(Field<T> column);
+
+	default ColumnDateRange ofStartAndEnd(Field<Date> start, Field<Date> end) {
+		return ColumnDateRange.of(start, end);
 	}
 
-	protected abstract SqlFunctionProvider getFunctionProvider();
+	/**
+	 * Extracts the lower bound from a date range.
+	 */
+	default Field<Date> lower(ColumnDateRange dateRange) {
+		return dateRange.getStart();
+	}
 
 	/**
-	 * Extract the lower bounds from a given daterange.
+	 * Extracts the inclusive upper bound from a date range.
 	 */
-	public abstract Field<Date> lower(ColumnDateRange dateRange);
+	default Field<Date> inclusiveUpper(ColumnDateRange dateRange) {
+		return addDays(exclusiveUpper(dateRange), DSL.inline(-1));
+	}
 
 	/**
-	 * Extract the inclusive upper bound from a given daterange.
+	 * Extracts the exclusive upper bound from a date range.
 	 */
-	protected abstract Field<Date> inclusiveUpper(ColumnDateRange dateRange);
+	default Field<Date> exclusiveUpper(ColumnDateRange dateRange) {
+		return dateRange.getEnd();
+	}
 
 	/**
-	 * Extract the exclusive upper bound from a given daterange.
+	 * Calculates the start and end date based on a start date and interval.
 	 */
-	protected abstract Field<Date> exclusiveUpper(ColumnDateRange dateRange);
+	default ColumnDateRange calcRange(Field<Date> start, Interval interval) {
+		return ofStartAndEnd(
+				calcDate(start, interval, Offset.MINUS_ONE),
+				calcDate(start, interval, Offset.NONE)
+		);
+	}
 
 	/**
-	 * Calculates the start and end date based on the given start date and an interval expression.
+	 * Extracts the absolute index start date from the lower bound.
 	 */
-	protected abstract ColumnDateRange calcRange(Field<Date> start, Interval interval);
+	default Field<Date> absoluteIndexStartDate(ColumnDateRange dateRange) {
+		return lower(dateRange);
+	}
 
 	/**
-	 * Extracts the absolute index start date by using the lower bound of the provided date range.
+	 * Determines the start of the year containing the lower bound.
 	 */
-	public abstract Field<Date> absoluteIndexStartDate(ColumnDateRange dateRange);
+	default Field<Date> lowerBoundYearStart(ColumnDateRange dateRange) {
+		return jumpToYearStart(lower(dateRange));
+	}
 
 	/**
-	 * Determines the start of the year based on the lower bound of the provided date range.
+	 * Determines the exclusive end of the year containing the upper bound.
 	 */
-	public abstract Field<Date> lowerBoundYearStart(ColumnDateRange dateRange);
+	Field<Date> upperBoundYearEnd(ColumnDateRange dateRange);
 
 	/**
-	 * Determines the exclusive end (first day of the next year) of the upper bound of the provided date range.
+	 * Determines the upper year boundary aligned to the quarter of the lower bound.
 	 */
-	public abstract Field<Date> upperBoundYearEnd(ColumnDateRange dateRange);
+	default Field<Date> upperBoundYearEndQuarterAligned(ColumnDateRange dateRange) {
+		final Field<Date> yearStartOfUpperBound = jumpToYearStart(exclusiveUpper(dateRange));
+		final Field<Integer> quartersInMonths = getQuartersInMonths(lower(dateRange), Offset.MINUS_ONE);
+		final Field<Date> yearEndQuarterAligned = addMonths(yearStartOfUpperBound, quartersInMonths);
+
+		return DSL.when(
+					yearEndQuarterAligned.lessThan(exclusiveUpper(dateRange)),
+					shiftByInterval(yearEndQuarterAligned, Interval.ONE_YEAR_INTERVAL, DSL.inline(1), Offset.NONE)
+			)
+			.otherwise(yearEndQuarterAligned);
+	}
 
 	/**
-	 * Determines the end of the upper bound of the provided date range, but aligned on the quarter of the lower bound of the
-	 * provided daterange.
+	 * Determines the start of the quarter containing the lower bound.
 	 */
-	public abstract Field<Date> upperBoundYearEndQuarterAligned(ColumnDateRange dateRange);
+	default Field<Date> lowerBoundQuarterStart(ColumnDateRange dateRange) {
+		return jumpToQuarterStart(lower(dateRange));
+	}
 
 	/**
-	 * Calculates the start of the quarter using the lower bound of the provided date range.
+	 * Calculates the start of the quarter containing the given date.
 	 */
-	public abstract Field<Date> lowerBoundQuarterStart(ColumnDateRange dateRange);
+	default Field<Date> jumpToQuarterStart(Field<Date> date) {
+		final Field<Date> yearStart = jumpToYearStart(date);
+		final Field<Integer> quartersInMonths = getQuartersInMonths(date, Offset.MINUS_ONE);
+		return addMonths(yearStart, quartersInMonths);
+	}
 
 	/**
-	 * Calculates the start of the quarter of the given date.
+	 * Determines the exclusive end of the quarter containing the upper bound.
 	 */
-	public abstract Field<Date> jumpToQuarterStart(Field<Date> date);
+	default Field<Date> upperBoundQuarterEnd(ColumnDateRange dateRange) {
+		return jumpToNextQuarterStart(inclusiveUpper(dateRange));
+	}
 
 	/**
-	 * Calculates the exclusive end (first day of the next quarter) of the upper bound of the provided date range.
+	 * Calculates the start of the quarter following the given date.
 	 */
-	public abstract Field<Date> upperBoundQuarterEnd(ColumnDateRange dateRange);
+	default Field<Date> jumpToNextQuarterStart(Field<Date> date) {
+		final Field<Date> yearStart = jumpToYearStart(date);
+		final Field<Integer> quartersInMonths = getQuartersInMonths(date, Offset.NONE);
+		return addMonths(yearStart, quartersInMonths);
+	}
+
+	Field<Date> jumpToYearStart(Field<Date> date);
+
+	Field<Date> addYears(Field<Date> date, Field<Integer> amount);
+
+	Field<Date> addMonths(Field<Date> date, Field<Integer> amount);
 
 	/**
-	 * Calculates the start of the next quarter of the given date.
+	 * The integer field generated by {@link #generateIntSeries(int, int)}.
 	 */
-	public abstract Field<Date> jumpToNextQuarterStart(Field<Date> date);
-
-	/**
-	 * The int field generated by the {@link #generateIntSeries(int, int)}
-	 */
-	public abstract Field<Integer> intSeriesField();
+	Field<Integer> intSeriesField();
 
 	/**
 	 * Generates a series of integers from the start value to the exclusive end value.
 	 */
-	public abstract Table<Record> generateIntSeries(int start, int end);
+	Table<Record> generateIntSeries(int start, int end);
 
 	/**
-	 * Generates a date field representing the {@link TemporalSamplerFactory} using the given validity date range.
+	 * Generates the date selected by the given temporal sampler.
 	 */
-	public abstract Field<Date> indexSelectorField(TemporalSamplerFactory indexSelector, ColumnDateRange validityDate);
+	default Field<Date> indexSelectorField(TemporalSamplerFactory indexSelector, ColumnDateRange validityDate) {
+		return switch (indexSelector) {
+			case EARLIEST -> DSL.min(lower(validityDate));
+			case LATEST -> DSL.max(inclusiveUpper(validityDate));
+			case RANDOM -> {
+				final Field<Integer> dateDistanceInDays = dateDistance(ChronoUnit.DAYS, lower(validityDate), exclusiveUpper(validityDate));
+				final Field<Double> randomAmountOfDays = DSL.function("RAND", Double.class).times(dateDistanceInDays);
+				final Field<Integer> flooredAsInt = castToInteger(DSL.floor(randomAmountOfDays));
+				final Field<Date> randomDateInRange = addDays(lower(validityDate), flooredAsInt);
+				yield random(randomDateInRange);
+			}
+		};
+	}
 
 	/**
-	 * Shift's a start date by an interval times an amount. The offset will we added to the amount before multiplying.
+	 * Shifts a start date by an interval multiplied by the offset-adjusted amount.
 	 */
-	public abstract Field<Date> shiftByInterval(Field<Date> startDate, Interval interval, Field<Integer> amount, Offset offset);
+	default Field<Date> shiftByInterval(Field<Date> startDate, Interval interval, Field<Integer> amount, Offset offset) {
+		final Field<Integer> multiplier = amount.plus(offset.getOffset());
+		return switch (interval) {
+			case ONE_YEAR_INTERVAL -> addYears(startDate, multiplier.times(Interval.ONE_YEAR_INTERVAL.getAmount()));
+			case YEAR_AS_DAYS_INTERVAL -> addDays(startDate, multiplier.times(Interval.YEAR_AS_DAYS_INTERVAL.getAmount()));
+			case QUARTER_INTERVAL -> addMonths(startDate, multiplier.times(Interval.QUARTER_INTERVAL.getAmount()));
+			case NINETY_DAYS_INTERVAL -> addDays(startDate, multiplier.times(Interval.NINETY_DAYS_INTERVAL.getAmount()));
+			case ONE_DAY_INTERVAL -> addDays(startDate, multiplier.times(Interval.ONE_DAY_INTERVAL.getAmount()));
+		};
+	}
 
 	/**
-	 * Generates the start and end field for the respective {@link IndexPlacement} and {@link CalendarUnit timeUnit}.
+	 * Generates the positive and negative index start fields for the requested placement and time unit.
 	 */
-	public List<Field<Date>> indexStartFields(IndexPlacement indexPlacement, CalendarUnit timeUnit) {
+	default List<Field<Date>> indexStartFields(IndexPlacement indexPlacement, CalendarUnit timeUnit) {
 
 		Field<Date> positiveStart;
 		Field<Date> negativeStart;
@@ -137,12 +203,12 @@ public abstract class StratificationFunctions {
 			case QUARTERS -> {
 				switch (indexPlacement) {
 					case BEFORE -> {
-						Field<Date> nextQuarterStart = jumpToNextQuarterStart(INDEX_SELECTOR);
+						final Field<Date> nextQuarterStart = jumpToNextQuarterStart(INDEX_SELECTOR);
 						positiveStart = nextQuarterStart;
 						negativeStart = nextQuarterStart;
 					}
 					case AFTER -> {
-						Field<Date> quarterStart = jumpToQuarterStart(INDEX_SELECTOR);
+						final Field<Date> quarterStart = jumpToQuarterStart(INDEX_SELECTOR);
 						positiveStart = quarterStart;
 						negativeStart = quarterStart;
 					}
@@ -160,7 +226,7 @@ public abstract class StratificationFunctions {
 						negativeStart = INDEX_SELECTOR;
 					}
 					case NEUTRAL -> {
-						positiveStart = getFunctionProvider().addDays(INDEX_SELECTOR, DSL.inline(1));
+						positiveStart = addDays(INDEX_SELECTOR, DSL.inline(1));
 						negativeStart = INDEX_SELECTOR;
 					}
 					default -> throw new CombinationNotSupportedException(indexPlacement, timeUnit);
@@ -176,43 +242,41 @@ public abstract class StratificationFunctions {
 	}
 
 	/**
-	 * Calculates the count of the required resolution windows based on the provided resolution, alignment, and date range.
-	 *
-	 * @return A {@link Field<Integer>} representing the count of resolution windows.
-	 * @throws CombinationNotSupportedException if the combination of resolution and alignment is not supported.
+	 * Calculates the number of required resolution windows.
 	 */
-	public Field<Integer> calculateResolutionWindowCount(ExportForm.ResolutionAndAlignment resolutionAndAlignment, ColumnDateRange bounds) {
-		SqlFunctionProvider functionProvider = getFunctionProvider();
+	default Field<Integer> calculateResolutionWindowCount(ExportForm.ResolutionAndAlignment resolutionAndAlignment, ColumnDateRange bounds) {
 		return switch (resolutionAndAlignment.getResolution()) {
 			case COMPLETE -> DSL.inline(1);
-			case YEARS -> calculateResolutionWindowForYearResolution(resolutionAndAlignment, bounds, functionProvider);
-			case QUARTERS -> calculateResolutionWindowForQuarterResolution(resolutionAndAlignment, bounds, functionProvider);
-			case DAYS -> functionProvider.dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
-										 .as(SharedAliases.DAY_ALIGNED_COUNT.getAlias());
+			case YEARS -> calculateResolutionWindowForYearResolution(resolutionAndAlignment, bounds);
+			case QUARTERS -> calculateResolutionWindowForQuarterResolution(resolutionAndAlignment, bounds);
+			case DAYS -> dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
+					.as(SharedAliases.DAY_ALIGNED_COUNT.getAlias());
 		};
 	}
 
 	/**
-	 * Determines the stratification range based on resolution and alignment parameters. The created stratification range is bound by the given range.
+	 * Creates the stratification range and restricts it to the given bounds.
 	 */
-	public ColumnDateRange createStratificationRange(ExportForm.ResolutionAndAlignment resolutionAndAlignment, ColumnDateRange bounds) {
+	default ColumnDateRange createStratificationRange(
+			ExportForm.ResolutionAndAlignment resolutionAndAlignment,
+			ColumnDateRange bounds,
+			DateRangeFunctions dateRangeFunctions
+	) {
 
-		SqlFunctionProvider functionProvider = getFunctionProvider();
-
-		ColumnDateRange stratificationRange = switch (resolutionAndAlignment.getResolution()) {
+		final ColumnDateRange stratificationRange = switch (resolutionAndAlignment.getResolution()) {
 			case COMPLETE -> bounds;
 			case YEARS -> createStratificationRangeForYearResolution(resolutionAndAlignment);
 			case QUARTERS -> createStratificationRangeForQuarterResolution(resolutionAndAlignment);
 			case DAYS -> calcRange(INDEX_START, Interval.ONE_DAY_INTERVAL);
 		};
 
-		return functionProvider.intersection(stratificationRange, bounds).as(bounds.getAlias());
+		return dateRangeFunctions.intersection(stratificationRange, bounds).as(bounds.getAlias());
 	}
 
 	/**
-	 * The index field for the corresponding resolution index {@link ConqueryConstants#CONTEXT_INDEX_INFO}.
+	 * Creates the resolution index field for {@link ConqueryConstants#CONTEXT_INDEX_INFO}.
 	 */
-	public Field<Integer> index(SqlIdColumns ids, Optional<ColumnDateRange> stratificationBounds) {
+	default Field<Integer> index(SqlIdColumns ids, Optional<ColumnDateRange> stratificationBounds) {
 
 		final List<Field<?>> additionalPartitioningFields = stratificationBounds.stream()
 				.flatMap(columnDateRange -> columnDateRange.toFields().stream())
@@ -224,11 +288,10 @@ public abstract class StratificationFunctions {
 	}
 
 	/**
-	 * Generates a condition to limit the resolution window count in a query.
-	 * This method applies a check to ensure the series index does not exceed the maximum window count based on the given resolution and alignment.
+	 * Limits the generated series to the maximum resolution window count.
 	 */
-	public Condition stopOnMaxResolutionWindowCount(ExportForm.ResolutionAndAlignment resolutionAndAlignment) {
-		Field<Integer> seriesIndex = intSeriesField();
+	default Condition stopOnMaxResolutionWindowCount(ExportForm.ResolutionAndAlignment resolutionAndAlignment) {
+		final Field<Integer> seriesIndex = intSeriesField();
 		return switch (resolutionAndAlignment.getResolution()) {
 			case COMPLETE -> DSL.noCondition();
 			case YEARS -> windowCountForYearResolution(resolutionAndAlignment, seriesIndex);
@@ -239,35 +302,33 @@ public abstract class StratificationFunctions {
 
 	private Field<Integer> calculateResolutionWindowForQuarterResolution(
 			ExportForm.ResolutionAndAlignment resolutionAndAlignment,
-			ColumnDateRange bounds,
-			SqlFunctionProvider functionProvider
+			ColumnDateRange bounds
 	) {
 		return switch (resolutionAndAlignment.getAlignment()) {
-			case QUARTER -> functionProvider.dateDistance(ChronoUnit.MONTHS, QUARTER_START, QUARTER_END)
-											.divide(MONTHS_PER_QUARTER)
-											.as(SharedAliases.QUARTER_ALIGNED_COUNT.getAlias());
-			case DAY -> functionProvider.dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
-										.plus(89)
-										.divide(DAYS_PER_QUARTER)
-										.as(SharedAliases.DAY_ALIGNED_COUNT.getAlias());
+			case QUARTER -> dateDistance(ChronoUnit.MONTHS, QUARTER_START, QUARTER_END)
+					.divide(MONTHS_PER_QUARTER)
+					.as(SharedAliases.QUARTER_ALIGNED_COUNT.getAlias());
+			case DAY -> dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
+					.plus(89)
+					.divide(DAYS_PER_QUARTER)
+					.as(SharedAliases.DAY_ALIGNED_COUNT.getAlias());
 			default -> throw new CombinationNotSupportedException(resolutionAndAlignment);
 		};
 	}
 
 	private Field<Integer> calculateResolutionWindowForYearResolution(
 			ExportForm.ResolutionAndAlignment resolutionAndAlignment,
-			ColumnDateRange bounds,
-			SqlFunctionProvider functionProvider
+			ColumnDateRange bounds
 	) {
 		return switch (resolutionAndAlignment.getAlignment()) {
-			case YEAR -> functionProvider.dateDistance(ChronoUnit.YEARS, YEAR_START, YEAR_END)
-										 .as(SharedAliases.YEAR_ALIGNED_COUNT.getAlias());
-			case QUARTER -> functionProvider.dateDistance(ChronoUnit.YEARS, QUARTER_START, YEAR_END_QUARTER_ALIGNED)
-											.as(SharedAliases.QUARTER_ALIGNED_COUNT.getAlias());
-			case DAY -> functionProvider.dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
-										.plus(364)
-										.divide(DAYS_PER_YEAR)
-										.as(SharedAliases.DAY_ALIGNED_COUNT.getAlias());
+			case YEAR -> dateDistance(ChronoUnit.YEARS, YEAR_START, YEAR_END)
+					.as(SharedAliases.YEAR_ALIGNED_COUNT.getAlias());
+			case QUARTER -> dateDistance(ChronoUnit.YEARS, QUARTER_START, YEAR_END_QUARTER_ALIGNED)
+					.as(SharedAliases.QUARTER_ALIGNED_COUNT.getAlias());
+			case DAY -> dateDistance(ChronoUnit.DAYS, lower(bounds), exclusiveUpper(bounds))
+					.plus(364)
+					.divide(DAYS_PER_YEAR)
+					.as(SharedAliases.DAY_ALIGNED_COUNT.getAlias());
 			default -> throw new CombinationNotSupportedException(resolutionAndAlignment);
 		};
 	}
@@ -289,6 +350,17 @@ public abstract class StratificationFunctions {
 		};
 	}
 
+	private Field<Date> calcDate(Field<Date> start, Interval interval, Offset offset) {
+		return shiftByInterval(start, interval, intSeriesField(), offset);
+	}
+
+	private Field<Integer> getQuartersInMonths(Field<Date> date, Offset offset) {
+		final Field<String> quarterExpression = yearQuarter(date);
+		final Field<String> rightMostCharacter = DSL.function("RIGHT", String.class, quarterExpression, DSL.inline(1));
+		final Field<Integer> amountOfQuarters = castToInteger(rightMostCharacter).plus(offset.getOffset());
+		return amountOfQuarters.times(MONTHS_PER_QUARTER);
+	}
+
 	private static Condition windowCountForQuarterResolution(ExportForm.ResolutionAndAlignment resolutionAndAlignment, Field<Integer> seriesIndex) {
 		return switch (resolutionAndAlignment.getAlignment()) {
 			case QUARTER -> seriesIndex.lessOrEqual(QUARTER_ALIGNED_COUNT);
@@ -305,5 +377,4 @@ public abstract class StratificationFunctions {
 			default -> throw new CombinationNotSupportedException(resolutionAndAlignment);
 		};
 	}
-
 }

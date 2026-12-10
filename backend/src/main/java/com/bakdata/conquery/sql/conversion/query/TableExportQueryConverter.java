@@ -19,6 +19,7 @@ import com.bakdata.conquery.models.identifiable.ids.specific.ColumnId;
 import com.bakdata.conquery.sql.conversion.NodeConverter;
 import com.bakdata.conquery.sql.conversion.SharedAliases;
 import com.bakdata.conquery.sql.conversion.cqelement.ConversionContext;
+import com.bakdata.conquery.sql.conversion.dialect.DateRangeFunctions;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
 import com.bakdata.conquery.sql.conversion.forms.FormCteStep;
 import com.bakdata.conquery.sql.conversion.model.*;
@@ -105,13 +106,13 @@ public class TableExportQueryConverter implements NodeConverter<TableExportQuery
 
 	private static Optional<ColumnDateRange> convertTablesValidityDate(CQTable table, String alias, ConversionContext context) {
 
-		final SqlFunctionProvider functionProvider = context.getFunctionProvider();
+		final DateRangeFunctions dateRangeFunctions = context.getDialectBundle().getDateRangeFunctions();
 
 		if (table.findValidityDate() == null) {
-			return Optional.of(functionProvider.emptyColumnDateRange());
+			return Optional.of(dateRangeFunctions.emptyColumnDateRange());
 		}
 
-		final ColumnDateRange validityDateField = functionProvider.forValidityDate(table.findValidityDate());
+		final ColumnDateRange validityDateField = dateRangeFunctions.forValidityDate(table.findValidityDate());
 
 		return Optional.of(validityDateField);
 	}
@@ -208,7 +209,7 @@ public class TableExportQueryConverter implements NodeConverter<TableExportQuery
 				List.of(convertedPrerequisite),
 				context.isNegation(), context.getFunctionProvider()
 		);
-		final Select<Record> selectQuery = queryStepTransformer.toSelectQuery(unionedTables, context.getFunctionProvider());
+		final Select<Record> selectQuery = queryStepTransformer.toSelectQuery(unionedTables, context.getDialectBundle().getDateRangeFunctions());
 
 		return context.withFinalQuery(new SqlQuery(selectQuery, tableExportQuery.getResultInfos()));
 	}

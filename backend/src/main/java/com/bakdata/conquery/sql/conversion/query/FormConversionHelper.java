@@ -15,7 +15,6 @@ import com.bakdata.conquery.models.query.queryplan.DateAggregationAction;
 import com.bakdata.conquery.models.query.resultinfo.ResultInfo;
 import com.bakdata.conquery.sql.conversion.SharedAliases;
 import com.bakdata.conquery.sql.conversion.cqelement.ConversionContext;
-import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
 import com.bakdata.conquery.sql.conversion.forms.FormCteStep;
 import com.bakdata.conquery.sql.conversion.forms.FormType;
 import com.bakdata.conquery.sql.conversion.model.*;
@@ -91,7 +90,7 @@ public class FormConversionHelper {
 		Condition dateNotNullCondition;
 
 		if (columnDateRange.isPresent()) {
-			dateNotNullCondition = context.getFunctionProvider().isNotEmptyDateRange(columnDateRange.get());
+			dateNotNullCondition = context.getDialectBundle().getDateRangeFunctions().isNotEmptyDateRange(columnDateRange.get());
 		} else {
 			dateNotNullCondition = falseCondition();
 		}
@@ -146,7 +145,6 @@ public class FormConversionHelper {
 
 		List<QueryStep> queriesToJoin = List.of(stratificationTable, convertedFeatures);
 		TableLike<Record> joinedTable = QueryStepJoiner.constructJoinedTable(queriesToJoin, ConqueryJoinType.LEFT_JOIN, context);
-		SqlFunctionProvider functionProvider = context.getFunctionProvider();
 
 		QueryStep finalStep = QueryStep.builder()
 				.cteName(null)  // the final QueryStep won't be converted to a CTE
@@ -155,7 +153,7 @@ public class FormConversionHelper {
 				.predecessors(queriesToJoin)
 				.build();
 
-		Select<Record> selectQuery = queryStepTransformer.toSelectQuery(finalStep, functionProvider);
+		Select<Record> selectQuery = queryStepTransformer.toSelectQuery(finalStep, context.getDialectBundle().getDateRangeFunctions());
 		return context.withFinalQuery(new SqlQuery(selectQuery, resultInfos));
 	}
 

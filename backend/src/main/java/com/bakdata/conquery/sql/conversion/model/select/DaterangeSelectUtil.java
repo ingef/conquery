@@ -7,6 +7,7 @@ import static org.jooq.impl.DSL.*;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -14,6 +15,7 @@ import java.util.Optional;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import com.bakdata.conquery.models.datasets.Column;
 import com.bakdata.conquery.models.datasets.concepts.DaterangeSelectOrFilter;
 import com.bakdata.conquery.models.datasets.concepts.select.Select;
 import com.bakdata.conquery.models.identifiable.LabeledNamespaceIdentifiable;
@@ -28,6 +30,7 @@ import com.bakdata.conquery.sql.conversion.dialect.DialectBundle;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
 import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
 import com.bakdata.conquery.sql.conversion.model.CteStep;
+import com.bakdata.conquery.sql.conversion.model.PartitioningUtil;
 import com.bakdata.conquery.sql.conversion.model.QueryStep;
 import com.bakdata.conquery.sql.conversion.model.SqlIdColumns;
 import com.bakdata.conquery.sql.conversion.model.SqlTables;
@@ -57,17 +60,22 @@ public class DaterangeSelectUtil {
 											   .collect(Collectors.toList());
 
 		SqlTables daterangeSelectTables = createTables(alias, context.getTables(), context);
-		QueryStep lastIntervalPackingStep = applyIntervalPacking(daterange, daterangeSelectTables, context.getIds(), context.getTables(), context.getDialectBundle());
+		QueryStep lastIntervalPackingStep = applyIntervalPacking(
+				daterange,
+				daterangeSelectTables,
+				context.getIds(),
+				context.getTables(),
+				context.getDialectBundle(),
+				List.of()
+		);
 
 		ColumnDateRange qualified = daterange.qualify(daterangeSelectTables.getPredecessor(INTERVAL_PACKING_SELECTS));
 		FieldWrapper<?> aggregationField = aggregationFunction.apply(qualified, alias, functionProvider);
 
 		QueryStep intervalPackingSelectsStep = IntervalPackingSelectsCte.forSelect(
 				lastIntervalPackingStep,
-				qualified,
 				aggregationField,
-				daterangeSelectTables,
-				context.getDialectBundle()
+				daterangeSelectTables
 		);
 
 		ConnectorSqlTables tables = context.getTables();
@@ -80,12 +88,9 @@ public class DaterangeSelectUtil {
 								  .build();
 	}
 
-	/**
-	 * Aggregates the daterange of a corresponding {@link DaterangeSelectOrFilter} and applies the respective converted aggregation via
-	 * {@link IntervalPackingSelectsCte}s using additional predecessor tables. Finally, the filter condition is created.
-	 */
 	public static SqlFilters createForFilter(
 			DaterangeSelectOrFilter filter,
+			List<Column> distinctByColumns,
 			AggregationFunction aggregationFunction,
 			Function<Field<?>, WhereCondition> filterFunction,
 			FilterContext<?> context
@@ -94,22 +99,59 @@ public class DaterangeSelectUtil {
 		SqlFunctionProvider functionProvider = context.getDialectBundle().getFunctionProvider();
 
 		ColumnDateRange daterange = functionProvider.forArbitraryDateRange(filter).as(alias);
-		List<SqlSelect> rootSelects = daterange.toFields().stream()
-											   .map(FieldWrapper::new)
-											   .collect(Collectors.toList());
+		final List<SqlSelect> rootSelects = new ArrayList<>(daterange.toFields().stream()
+																					 .map(FieldWrapper::new)
+																					 .collect(Collectors.toList()));
+		// Duration sums interval-pack their input before aggregating it. Distinct-by therefore has to filter the source rows here: after interval packing,
+		// duplicate events can no longer be identified by their distinct-by values.
+		final List<Condition> intervalPackingConditions = new ArrayList<>();
+
+		if (!distinctByColumns.isEmpty()) {
+			// This is the SQL equivalent of DistinctValuesWrapperAggregator: its seen-value set is reset per entity, so the row number is partitioned by
+			// entity IDs and the complete distinct-by tuple.
+			final List<ExtractingSqlSelect<?>> distinctByRootSelects = distinctByColumns.stream()
+																		  .map(column -> new ExtractingSqlSelect<>(
+																				  context.getTables().getRootTable(),
+																				  column.getName(),
+																				  Object.class
+																		  ))
+																		  .collect(Collectors.toList());
+			rootSelects.addAll(distinctByRootSelects);
+
+			final List<? extends Field<?>> distinctByFields = distinctByRootSelects.stream()
+																	.map(ExtractingSqlSelect::select)
+																	.toList();
+			final FieldWrapper<Integer> rowNumber = PartitioningUtil.rowNumber(context.getPreprocessingIds(), distinctByFields, alias);
+			rootSelects.add(rowNumber);
+
+			final String preprocessingCteName = context.getTables().cteName(PREPROCESSING);
+			// DistinctValuesWrapperAggregator.consumeEvent ignores a tuple when all its values are absent and forwards only the first event for every
+			// other tuple. Combining these two conditions reproduces that behavior before the dateranges enter interval packing.
+			final Condition anyDistinctByValuePresent = distinctByRootSelects.stream()
+																		 .map(select -> select.qualify(preprocessingCteName).select().isNotNull())
+																		 .reduce(Condition::or)
+																		 .orElseThrow();
+			final Condition firstDistinctRow = rowNumber.qualify(preprocessingCteName).select().eq(inline(1));
+			intervalPackingConditions.add(firstDistinctRow.and(anyDistinctByValuePresent));
+		}
 
 		SqlTables daterangeSelectTables = createTables(alias, context.getTables(), context);
-		QueryStep lastIntervalPackingStep = applyIntervalPacking(daterange, daterangeSelectTables, context.getIds(), context.getTables(), context.getDialectBundle());
+		QueryStep lastIntervalPackingStep = applyIntervalPacking(
+				daterange,
+				daterangeSelectTables,
+				context.getIds(),
+				context.getTables(),
+				context.getDialectBundle(),
+				intervalPackingConditions
+		);
 
 		ColumnDateRange qualified = daterange.qualify(daterangeSelectTables.getPredecessor(INTERVAL_PACKING_SELECTS));
 		FieldWrapper<?> aggregationField = aggregationFunction.apply(qualified, alias, functionProvider);
 
 		QueryStep intervalPackingSelectsStep = IntervalPackingSelectsCte.forSelect(
 				lastIntervalPackingStep,
-				qualified,
 				aggregationField,
-				daterangeSelectTables,
-				context.getDialectBundle()
+				daterangeSelectTables
 		);
 
 		ConnectorSqlSelects sqlSelects = ConnectorSqlSelects.builder()
@@ -144,13 +186,7 @@ public class DaterangeSelectUtil {
 		Map<CteStep, CteStep> predecessorMapping = new HashMap<>();
 		String preprocessingCteName = connectorTables.cteName(PREPROCESSING);
 		predecessorMapping.putAll(IntervalPackingCteStep.getMappings(context.getDialectBundle()));
-		if (context.getDialectBundle().supportsSingleColumnRanges()) {
-			predecessorMapping.put(UNNEST_DATE, INTERVAL_COMPLETE);
-			predecessorMapping.put(INTERVAL_PACKING_SELECTS, UNNEST_DATE);
-		}
-		else {
-			predecessorMapping.put(INTERVAL_PACKING_SELECTS, INTERVAL_COMPLETE);
-		}
+		predecessorMapping.put(INTERVAL_PACKING_SELECTS, INTERVAL_COMPLETE);
 		Map<CteStep, String> cteNameMap = CteStep.createCteNameMap(predecessorMapping.keySet(), alias, context.getNameGenerator());
 		return new SqlTables(preprocessingCteName, cteNameMap, predecessorMapping);
 	}
@@ -160,14 +196,16 @@ public class DaterangeSelectUtil {
 			SqlTables dateUnionTables,
 			SqlIdColumns idColumns,
 			ConnectorSqlTables connectorSqlTables,
-			DialectBundle sqlDialect
+			DialectBundle sqlDialect,
+			List<Condition> conditions
 	) {
 		String preprocessingCteName = connectorSqlTables.cteName(PREPROCESSING);
-		IntervalPackingContext intervalPackingContext = IntervalPackingContext.builder()
-																							  .ids(idColumns.qualify(preprocessingCteName))
-																							  .daterange(daterange.qualify(preprocessingCteName))
-																							  .tables(dateUnionTables)
-																							  .build();
+		final IntervalPackingContext intervalPackingContext = IntervalPackingContext.builder()
+																						.ids(idColumns.qualify(preprocessingCteName))
+																						.daterange(daterange.qualify(preprocessingCteName))
+																						.conditions(conditions)
+																						.tables(dateUnionTables)
+																						.build();
 
 		return sqlDialect
 				.getIntervalPacker()

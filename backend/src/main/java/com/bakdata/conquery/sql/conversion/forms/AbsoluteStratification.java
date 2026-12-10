@@ -11,6 +11,7 @@ import com.bakdata.conquery.apiv1.forms.export_form.ExportForm;
 import com.bakdata.conquery.models.forms.util.Resolution;
 import com.bakdata.conquery.sql.conversion.SharedAliases;
 import com.bakdata.conquery.sql.conversion.cqelement.ConversionContext;
+import com.bakdata.conquery.sql.conversion.dialect.DateRangeFunctions;
 import com.bakdata.conquery.sql.conversion.model.ColumnDateRange;
 import com.bakdata.conquery.sql.conversion.model.QueryStep;
 import com.bakdata.conquery.sql.conversion.model.Selects;
@@ -31,6 +32,7 @@ class AbsoluteStratification {
 
 	private final QueryStep baseStep;
 	private final StratificationFunctions stratificationFunctions;
+	private final DateRangeFunctions dateRangeFunctions;
 
 	public QueryStep createStratificationTable(List<ExportForm.ResolutionAndAlignment> resolutionAndAlignments, ConversionContext context) {
 
@@ -142,7 +144,8 @@ class AbsoluteStratification {
 
 		ColumnDateRange stratificationRange = stratificationFunctions.createStratificationRange(
 				resolutionAndAlignment,
-				countsCteSelects.getStratificationDate().get()
+				countsCteSelects.getStratificationDate().get(),
+				dateRangeFunctions
 		);
 
 		Field<Integer> index = stratificationFunctions.index(countsCteSelects.getIds(), countsCte.getQualifiedSelects().getStratificationDate());
