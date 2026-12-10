@@ -1,5 +1,5 @@
 # Version Extractor
-FROM alpine/git:v2.54.0@sha256:6a1fdb962814ca11508ca8d1bab94375b5b7ac4e4a9a40981c29fc32c02f095d AS version-extractor
+FROM alpine/git:v2.54.1@sha256:27279f417b0d0f6267fe22468fb12ecc2dd84783e6b44a6642d1c31f61e174b7 AS version-extractor
 
 WORKDIR /app
 COPY .git .

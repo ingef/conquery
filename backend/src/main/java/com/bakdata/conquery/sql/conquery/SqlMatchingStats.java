@@ -19,6 +19,7 @@ import com.bakdata.conquery.models.identifiable.ids.specific.ConceptId;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.CTConditionContext;
 import com.bakdata.conquery.sql.conversion.cqelement.concept.ConceptIdMapping;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.execution.SqlExecutionService;
 import com.bakdata.conquery.sql.mapping.ConceptIdMappingTable;
 import com.bakdata.conquery.sql.mapping.ConceptIdMappingTableManager;
 import com.bakdata.conquery.util.TablePrimaryColumnUtil;
@@ -38,13 +39,14 @@ public class SqlMatchingStats {
      * Legacy backend implementation requires separation by source (in that case different shards). For sql it's a constant.
      */
     private static final String SQL_SOURCE_MATCHING_STATS_LABEL = "sql";
+    private static final String MATCHING_STATS_QUERY_TYPE = "matchingStats";
 
     private static final Field<String> PID_FIELD = field(name("pid"), String.class);
     private static final Field<Date> LB_FIELD = field(name("lower_bound"), Date.class);
     private static final Field<Date> UB_FIELD = field(name("upper_bound"), Date.class);
     private static final Field<Integer> CONCEPT_ID_FIELD = field(name(ConceptIdMapping.RESOLVED_ID_COLUMN), Integer.class);
 
-    private final DSLContext dslContext;
+    private final SqlExecutionService executionService;
     private final SqlFunctionProvider functionProvider;
     private final String defaultPrimaryColumn;
     private final int fetchBatchSize = 100;
@@ -89,17 +91,18 @@ public class SqlMatchingStats {
      * @param concept
      */
     public void createConceptIdJoinTable(TreeConcept concept) {
+        final DSLContext dslContext = withMetadata(concept.getId());
         final ConceptIdMappingTable mapping = new ConceptIdMapping(concept, functionProvider).mappingTable();
         final ConceptIdMappingTableManager tableManager = new ConceptIdMappingTableManager(dslContext);
         if (!reuseExistingConceptIdTables) {
             tableManager.recreate(mapping);
         }
-        else if (!reuseExistingConceptIdJoinTable(mapping)) {
+        else if (!reuseExistingConceptIdJoinTable(mapping, dslContext)) {
             tableManager.create(mapping);
         }
     }
 
-    private boolean reuseExistingConceptIdJoinTable(ConceptIdMappingTable mapping) {
+    private boolean reuseExistingConceptIdJoinTable(ConceptIdMappingTable mapping, DSLContext dslContext) {
         final Name tableName = mapping.tableName();
         final List<Table<?>> existingTables = dslContext.meta().getTables(tableName);
 
@@ -233,11 +236,12 @@ public class SqlMatchingStats {
     }
 
     public void collectMatchingStatsForConcept(TreeConcept concept, int tries) {
+        final DSLContext dslContext = withMetadata(concept.getId());
         int remainingTries = tries;
         while (true) {
             try {
-                SelectJoinStep<Record4<Integer, String, Integer, Integer>> matchingStatsStatement = createMatchingStatsStatement(concept);
-                MatchingStats.Accumulator[] matchingStats = readStats(concept, matchingStatsStatement);
+                final SelectJoinStep<Record4<Integer, String, Integer, Integer>> matchingStatsStatement = createMatchingStatsStatement(concept, dslContext);
+                final MatchingStats.Accumulator[] matchingStats = readStats(concept, matchingStatsStatement);
                 assignStats(concept, matchingStats);
                 return;
             } catch (DataAccessException e) {
@@ -253,7 +257,7 @@ public class SqlMatchingStats {
     }
 
     @NotNull
-    private SelectJoinStep<Record4<Integer, String, Integer, Integer>> createMatchingStatsStatement(TreeConcept concept) {
+    private SelectJoinStep<Record4<Integer, String, Integer, Integer>> createMatchingStatsStatement(TreeConcept concept, DSLContext dslContext) {
 
         List<Select<? extends Record>> connectorTables = new ArrayList<>();
         ConceptIdMapping mapping = new ConceptIdMapping(concept, functionProvider);
@@ -308,6 +312,10 @@ public class SqlMatchingStats {
     }
 
     public void deleteConceptIdJoinTable(ConceptId concept) {
+        deleteConceptIdJoinTable(concept, withMetadata(concept));
+    }
+
+    private void deleteConceptIdJoinTable(ConceptId concept, DSLContext dslContext) {
         final Name tableName = ConceptIdMapping.tableName(concept);
 
         if (reuseExistingConceptIdTables) {
@@ -317,6 +325,13 @@ public class SqlMatchingStats {
 
         log.debug("Trying to delete id-table {}", tableName);
         new ConceptIdMappingTableManager(dslContext).delete(tableName);
+    }
+
+    private DSLContext withMetadata(ConceptId concept) {
+        return executionService.withMetadata(Map.of(
+                "conceptId", concept.toString(),
+                "queryType", MATCHING_STATS_QUERY_TYPE
+        ));
     }
 
 }

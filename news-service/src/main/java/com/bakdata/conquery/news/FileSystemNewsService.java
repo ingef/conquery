@@ -25,7 +25,6 @@ import com.fasterxml.jackson.databind.ObjectReader;
 import com.fasterxml.jackson.databind.ObjectWriter;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.google.common.annotations.VisibleForTesting;
-import com.google.common.base.Strings;
 import lombok.Getter;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -83,9 +82,9 @@ public class FileSystemNewsService implements NewsService {
 	}
 
 	@Override
-	public List<NewsItem> getNews(String category) {
+	public List<NewsItem> getNews(String dataset) {
 		return news.values().stream()
-				.filter(c -> Strings.isNullOrEmpty(category)|| c.newsItem().categories().isEmpty() || c.newsItem().categories().contains(category))
+				.filter(container -> dataset == null || container.newsItem().publishedToDatasets().contains(dataset))
 				.sorted(Comparator.comparing(NewsItemContainer::file))
 				.map(NewsItemContainer::newsItem).toList();
 	}
@@ -116,7 +115,7 @@ public class FileSystemNewsService implements NewsService {
 				newsItem.title(),
 				newsItem.description(),
 				newsItem.link(),
-				newsItem.categories()
+				newsItem.publishedToDatasets()
 		);
 
 		try( TemporaryFile temporary = TemporaryFile.create(newsFolder)) {
@@ -231,7 +230,7 @@ public class FileSystemNewsService implements NewsService {
 					item.description(),
 					item.link(),
 					date,
-					item.categories()
+					item.publishedToDatasets()
 			);
 
 		}
