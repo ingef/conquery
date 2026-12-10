@@ -31,4 +31,14 @@ public class CommonAggregationSelect<T> {
 	public Optional<QueryStep> getAdditionalPredecessor() {
 		return Optional.ofNullable(additionalPredecessor);
 	}
+
+	public void addInputsTo(ConnectorSqlSelects.ConnectorSqlSelectsBuilder selects) {
+		selects.preprocessingSelects(rootSelects);
+		if (additionalPredecessor == null) {
+			selects.aggregationSelect(groupBy);
+		}
+		else {
+			selects.additionalPredecessor(Optional.of(additionalPredecessor));
+		}
+	}
 }

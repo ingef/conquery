@@ -7,6 +7,7 @@ import com.bakdata.conquery.sql.model.operation.BuiltInFilters;
 import com.bakdata.conquery.sql.model.operation.ResolvedFilter;
 import com.bakdata.conquery.sql.translate.conversion.Converter;
 import com.bakdata.conquery.sql.translate.conversion.aggregation.AggregationConversionContext;
+import com.bakdata.conquery.sql.translate.conversion.aggregation.ConnectorAggregationPlan;
 import com.bakdata.conquery.sql.translate.conversion.aggregation.ResolvedAggregationConverter;
 import com.bakdata.conquery.sql.translate.ir.Conditions;
 import com.bakdata.conquery.sql.translate.ir.WhereClauses;
@@ -41,8 +42,8 @@ class BuiltInAggregationFilterConverters {
 			FilterConversionContext context,
 			ResolvedAggregationConverter aggregationConverter
 	) {
-		String alias = context.nameGenerator().filterName(filter);
-		AggregationConversionContext aggregationContext = new AggregationConversionContext(
+		final String alias = context.nameGenerator().filterName(filter);
+		final AggregationConversionContext aggregationContext = new AggregationConversionContext(
 				context.dialect(),
 				context.nameGenerator(),
 				context.tables(),
@@ -50,28 +51,39 @@ class BuiltInAggregationFilterConverters {
 				alias,
 				context.stratificationDate()
 		);
-		CommonAggregationSelect<?> aggregation = aggregationConverter.convert(filter.aggregation(), aggregationContext);
+		final CommonAggregationSelect<?> aggregation = aggregationConverter.convert(filter.aggregation(), aggregationContext);
+		final ConnectorSqlSelects.ConnectorSqlSelectsBuilder selects = ConnectorSqlSelects.builder();
+		aggregation.addInputsTo(selects);
+		return new SqlFilters(selects.build(), rangeCondition(filter, context, aggregation));
+	}
+
+	static SqlFilters convertAggregationRange(
+			BuiltInFilters.AggregationRange filter,
+			FilterConversionContext context,
+			ConnectorAggregationPlan aggregations
+	) {
+		final String alias = context.nameGenerator().filterName(filter);
+		final ConnectorSqlSelects.ConnectorSqlSelectsBuilder selects = ConnectorSqlSelects.builder();
+		final CommonAggregationSelect<?> aggregation = aggregations.use(filter.aggregation(), alias, selects);
+		return new SqlFilters(selects.build(), rangeCondition(filter, context, aggregation));
+	}
+
+	private static WhereClauses rangeCondition(
+			BuiltInFilters.AggregationRange filter,
+			FilterConversionContext context,
+			CommonAggregationSelect<?> aggregation
+	) {
 		if (!Number.class.isAssignableFrom(aggregation.getGroupBy().select().getType())) {
 			throw new IllegalArgumentException("Aggregation range filters require a numeric aggregation result");
 		}
 
-		String groupFilterSource = context.tables().getPredecessor(ConceptCteStep.AGGREGATION_FILTER);
-		Field<BigDecimal> aggregationField = aggregation.getGroupBy()
+		final String groupFilterSource = context.tables().getPredecessor(ConceptCteStep.AGGREGATION_FILTER);
+		final Field<BigDecimal> aggregationField = aggregation.getGroupBy()
 				.qualify(groupFilterSource)
 				.select()
 				.coerce(BigDecimal.class);
-		ConnectorSqlSelects.ConnectorSqlSelectsBuilder selects = ConnectorSqlSelects.builder()
-				.preprocessingSelects(aggregation.getRootSelects())
-				.additionalPredecessor(aggregation.getAdditionalPredecessor());
-		if (aggregation.getAdditionalPredecessor().isEmpty()) {
-			selects.aggregationSelect(aggregation.getGroupBy());
-		}
-
-		return new SqlFilters(
-				selects.build(),
-				WhereClauses.builder()
-						.groupFilter(Conditions.inclusiveRange(aggregationField, filter.range()))
-						.build()
-		);
+		return WhereClauses.builder()
+				.groupFilter(Conditions.inclusiveRange(aggregationField, filter.range()))
+				.build();
 	}
 }

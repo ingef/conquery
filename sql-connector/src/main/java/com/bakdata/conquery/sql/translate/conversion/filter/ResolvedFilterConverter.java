@@ -3,9 +3,11 @@ package com.bakdata.conquery.sql.translate.conversion.filter;
 import java.util.ArrayList;
 import java.util.List;
 
+import com.bakdata.conquery.sql.model.operation.BuiltInFilters;
 import com.bakdata.conquery.sql.model.operation.ResolvedFilter;
 import com.bakdata.conquery.sql.translate.conversion.ConversionDispatcher;
 import com.bakdata.conquery.sql.translate.conversion.Converter;
+import com.bakdata.conquery.sql.translate.conversion.aggregation.ConnectorAggregationPlan;
 import com.bakdata.conquery.sql.translate.conversion.aggregation.ResolvedAggregationConverter;
 import com.bakdata.conquery.sql.translate.query.concept.SqlFilters;
 
@@ -43,5 +45,12 @@ public final class ResolvedFilterConverter {
 
 	public SqlFilters convert(ResolvedFilter filter, FilterConversionContext context) {
 		return dispatcher.convert(filter, context);
+	}
+
+	public SqlFilters convert(ResolvedFilter filter, FilterConversionContext context, ConnectorAggregationPlan aggregations) {
+		if (filter instanceof BuiltInFilters.AggregationRange range) {
+			return BuiltInAggregationFilterConverters.convertAggregationRange(range, context, aggregations);
+		}
+		return convert(filter, context);
 	}
 }

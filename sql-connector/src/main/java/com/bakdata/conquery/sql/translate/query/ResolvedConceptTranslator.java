@@ -18,6 +18,7 @@ import com.bakdata.conquery.sql.model.schema.EntitySchema;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.ResolvedConnector;
 import com.bakdata.conquery.sql.model.schema.ResolvedValidityDate;
+import com.bakdata.conquery.sql.translate.conversion.aggregation.ConnectorAggregationPlan;
 import com.bakdata.conquery.sql.translate.conversion.condition.ResolvedConditionConverter;
 import com.bakdata.conquery.sql.translate.conversion.filter.FilterConversionContext;
 import com.bakdata.conquery.sql.translate.conversion.filter.ResolvedFilterConverter;
@@ -96,12 +97,13 @@ final class ResolvedConceptTranslator {
 				.orElse(ids);
 		Optional<ColumnDateRange> stratificationDate = stratificationTable
 				.flatMap(table -> table.getQualifiedSelects().getStratificationDate());
+		final ConnectorAggregationPlan aggregations = new ConnectorAggregationPlan(dialect, names, plan.tables(), operationIds, stratificationDate);
 		ColumnDateRange validityDate = validityDate(connector.validityDate(), restriction, dialect);
 		List<SqlFilters> filters = new ArrayList<>();
 		ResolvedFilterConverter filterConverter = new ResolvedFilterConverter();
 		FilterConversionContext filterContext = new FilterConversionContext(
 				dialect, names, plan.tables(), operationIds, stratificationDate);
-		connector.filters().stream().map(filter -> filterConverter.convert(filter, filterContext)).forEach(filters::add);
+		connector.filters().stream().map(filter -> filterConverter.convert(filter, filterContext, aggregations)).forEach(filters::add);
 		ResolvedConditionConverter conditionConverter = new ResolvedConditionConverter();
 		List<Condition> conditions = connector.conditions().stream()
 				.map(condition -> conditionConverter.convert(condition, dialect))
@@ -141,7 +143,7 @@ final class ResolvedConceptTranslator {
 		for (ResolvedSelect select : connector.selects()) {
 			selects.add(selectConverter.convert(select, selectContext(dialect, names, plan, operationIds, validityDate,
 					stratificationDate,
-					connectorName, names.selectName(select))));
+					connectorName, names.selectName(select)), aggregations));
 		}
 		org.jooq.Table<org.jooq.Record> sourceTable = connector.conceptIdMapping()
 				.map(mapping -> mapping.selectedConcepts(plan.sourceTable(), dialect))

@@ -11,6 +11,7 @@ import com.bakdata.conquery.sql.translate.ir.JoinMode;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
+import com.bakdata.conquery.sql.translate.ir.select.AliasedColumnSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import com.bakdata.conquery.sql.translate.query.QueryStepJoiner;
@@ -148,7 +149,7 @@ public class ConnectorCteTranslator {
 		Selects predecessorSelects = predecessor.getQualifiedSelects();
 		List<SqlSelect> finalSelects = sqlSelects.stream()
 				.flatMap(selects -> selects.getFinalSelects().stream())
-				.map(sqlSelect -> qualifyUnlessUniversal(sqlSelect, predecessor.getCteName()))
+				.map(sqlSelect -> qualifyFinalSelect(sqlSelect, predecessor.getCteName()))
 				.toList();
 		Selects selects = Selects.builder()
 				.ids(predecessorSelects.getIds())
@@ -247,7 +248,10 @@ public class ConnectorCteTranslator {
 		};
 	}
 
-	private static SqlSelect qualifyUnlessUniversal(SqlSelect sqlSelect, String predecessorName) {
+	private static SqlSelect qualifyFinalSelect(SqlSelect sqlSelect, String predecessorName) {
+		if (sqlSelect instanceof AliasedColumnSqlSelect<?> aliased) {
+			return aliased.qualifySource(predecessorName);
+		}
 		return sqlSelect.isUniversal() ? sqlSelect : sqlSelect.qualify(predecessorName);
 	}
 }

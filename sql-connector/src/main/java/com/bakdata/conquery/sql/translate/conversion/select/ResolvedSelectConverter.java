@@ -9,10 +9,14 @@ import com.bakdata.conquery.sql.model.operation.ResolvedSelect;
 import com.bakdata.conquery.sql.translate.conversion.ConversionDispatcher;
 import com.bakdata.conquery.sql.translate.conversion.Converter;
 import com.bakdata.conquery.sql.translate.conversion.aggregation.AggregationConversionContext;
+import com.bakdata.conquery.sql.translate.conversion.aggregation.ConnectorAggregationPlan;
 import com.bakdata.conquery.sql.translate.conversion.aggregation.DaterangeSelectUtil;
 import com.bakdata.conquery.sql.translate.conversion.aggregation.ResolvedAggregationConverter;
+import com.bakdata.conquery.sql.translate.ir.select.AliasedColumnSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.ExistsSqlSelect;
+import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
+import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
 import com.bakdata.conquery.sql.translate.query.concept.CommonAggregationSelect;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptSqlSelects;
@@ -49,6 +53,15 @@ public final class ResolvedSelectConverter {
 		return dispatcher.convert(select, context);
 	}
 
+	public ConnectorSqlSelects convert(ResolvedSelect select, SelectConversionContext context, ConnectorAggregationPlan aggregations) {
+		if (select instanceof BuiltInSelects.Aggregation aggregation) {
+			final ConnectorSqlSelects.ConnectorSqlSelectsBuilder result = ConnectorSqlSelects.builder();
+			final CommonAggregationSelect<?> compiled = aggregations.use(aggregation.aggregation(), context.alias(), result);
+			return result.finalSelect(aggregationProjection(compiled, context)).build();
+		}
+		return convert(select, context);
+	}
+
 	public ConceptSqlSelects conceptSelect(ResolvedSelect select, SelectConversionContext context) {
 		if (select instanceof BuiltInSelects.ConceptValues values) {
 			return new ConceptColumnSelectConverter().conceptSelect(values, context);
@@ -78,17 +91,17 @@ public final class ResolvedSelectConverter {
 	}
 
 	private static ConnectorSqlSelects aggregation(BuiltInSelects.Aggregation select, SelectConversionContext context) {
-		CommonAggregationSelect<?> aggregation = new ResolvedAggregationConverter().convert(select.aggregation(), new AggregationConversionContext(
+		final CommonAggregationSelect<?> aggregation = new ResolvedAggregationConverter().convert(select.aggregation(), new AggregationConversionContext(
 				context.dialect(), context.nameGenerator(), context.tables(), context.ids(), context.alias(), context.stratificationDate()));
+		final ConnectorSqlSelects.ConnectorSqlSelectsBuilder result = ConnectorSqlSelects.builder();
+		aggregation.addInputsTo(result);
+		return result.finalSelect(aggregationProjection(aggregation, context)).build();
+	}
 
-		ConnectorSqlSelects.ConnectorSqlSelectsBuilder result = ConnectorSqlSelects.builder().preprocessingSelects(aggregation.getRootSelects())
-				.additionalPredecessor(aggregation.getAdditionalPredecessor())
-				.finalSelect(aggregation.getGroupBy().qualify(context.tables().getPredecessor(ConceptCteStep.AGGREGATION_FILTER)));
-
-		if (aggregation.getAdditionalPredecessor().isEmpty()) {
-			result.aggregationSelect(aggregation.getGroupBy());
-		}
-		return result.build();
+	private static SingleColumnSqlSelect aggregationProjection(CommonAggregationSelect<?> aggregation, SelectConversionContext context) {
+		final String predecessor = context.tables().getPredecessor(ConceptCteStep.AGGREGATION_FILTER);
+		final ExtractingSqlSelect<?> source = aggregation.getGroupBy().qualify(predecessor);
+		return source.column().equals(context.alias()) ? source : new AliasedColumnSqlSelect<>(source, context.alias());
 	}
 
 	private static <I extends ResolvedSelect> Converter<I, ConnectorSqlSelects, SelectConversionContext> converter(

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 import com.bakdata.conquery.models.datasets.MajorTypeId;
 import com.bakdata.conquery.models.forms.util.IndexSelector;
@@ -24,8 +25,11 @@ import com.bakdata.conquery.sql.model.node.ExternalEntity;
 import com.bakdata.conquery.sql.model.node.ExternalNode;
 import com.bakdata.conquery.sql.model.node.NegationNode;
 import com.bakdata.conquery.sql.model.node.OrNode;
+import com.bakdata.conquery.sql.model.operation.BuiltInFilters;
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.operation.ResolvedSelect;
+import com.bakdata.conquery.sql.model.operation.aggregation.SumAggregation;
+import com.bakdata.conquery.sql.model.range.NumberRange;
 import com.bakdata.conquery.sql.model.result.ResultColumn;
 import com.bakdata.conquery.sql.model.schema.EntitySchema;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
@@ -97,6 +101,32 @@ class DefaultSqlTranslatorTest {
 		assertTrue(compiled.sql().contains("concept_diagnosis_claims-0-preprocessing"));
 		assertEquals("diagnosis_exists-1", compiled.columns().get(1).sqlAlias());
 		assertEquals("diagnosis.exists", compiled.columns().get(1).outputId());
+	}
+
+	@Test
+	void shouldComputeOneDistinctSumForTheFilterAndSelect() {
+		final ResolvedColumn amount = new ResolvedColumn("amount", ENTITIES, "amount", MajorTypeId.INTEGER, true);
+		final ResolvedConnector connector = new ResolvedConnector(
+				"claims", ENTITIES, ENTITY_ID, Optional.empty(), new ResolvedValidityDate.None(),
+				List.of(new BuiltInFilters.AggregationRange("minimum total",
+						new SumAggregation(amount, Optional.empty(), List.of(amount)), NumberRange.atLeast(10))),
+				List.of(new BuiltInSelects.Aggregation("total", new SumAggregation(amount, Optional.empty(), List.of(amount)))),
+				List.of());
+		final ResolvedQuery query = new ResolvedQuery(
+				new EntitySchema(ENTITY_ID),
+				new ConceptNode("claims", List.of(connector), List.of(), DateAggregationAction.BLOCK),
+				false,
+				List.of(new ResultColumn("total", ResultType.Primitive.INTEGER)));
+
+		final TranslatedQuery compiled = new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT))
+				.translate(query, new HanaTranslatorDialect());
+		final String sql = compiled.sql();
+
+		assertEquals(1, Pattern.compile("\\bsum\\(").matcher(sql).results().count(), sql);
+		assertEquals(1, Pattern.compile("\\brow_number\\(").matcher(sql).results().count(), sql);
+		assertTrue(sql.contains("\"minimum_total-1\" >= 10"), sql);
+		assertTrue(sql.contains("\"minimum_total-1\" as \"total-1\""), sql);
+		assertEquals("total-1", compiled.columns().get(1).sqlAlias());
 	}
 
 	@Test
