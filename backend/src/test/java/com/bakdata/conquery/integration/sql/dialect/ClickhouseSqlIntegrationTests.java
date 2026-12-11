@@ -120,10 +120,13 @@ public class ClickhouseSqlIntegrationTests extends IntegrationTests {
 			}
 			try (final Statement statement = connection.createStatement();
 				 final ResultSet result = statement.executeQuery(dslContext
-						 .select(dialect.aggregateConceptValues(DSL.field("CAST(NULL AS Nullable(String))", String.class), false))
+						 .select(dialect.aggregateConceptValues(DSL.field("CAST(NULL AS Nullable(String))", String.class), false),
+								 DSL.field("NULL"))
 						 .getSQL(ParamType.INLINED))) {
 				assertTrue(result.next());
 				assertNull(reader.getStringList(result, 1));
+				assertNull(reader.getStringList(result, 2));
+				assertTrue(result.wasNull());
 			}
 		});
 	}
