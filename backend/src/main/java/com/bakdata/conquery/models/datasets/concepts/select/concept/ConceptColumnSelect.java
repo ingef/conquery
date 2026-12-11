@@ -1,5 +1,8 @@
 package com.bakdata.conquery.models.datasets.concepts.select.concept;
 
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.Objects;
 import java.util.Set;
 
 import com.bakdata.conquery.apiv1.query.concept.specific.CQConcept;
@@ -46,10 +49,17 @@ public class ConceptColumnSelect extends UniversalSelect {
 	@Override
 	public Printer createPrinter(PrinterFactory printerFactory, PrintSettings printSettings) {
 		if (isAsIds()) {
-			return printerFactory.getListPrinter(new ConceptIdPrinter((TreeConcept) getHolder().findConcept(), printSettings), printSettings);
+			final ConceptIdPrinter elementPrinter = new ConceptIdPrinter((TreeConcept) getHolder().findConcept(), printSettings);
+			return sortedPrinter(printerFactory.getListPrinter(elementPrinter, printSettings), Comparator.naturalOrder());
 		}
 
-		return printerFactory.getListPrinter(printerFactory.getStringPrinter(printSettings), printSettings);
+		final Comparator<Object> rawValueOrder = Comparator.comparing(Objects::toString);
+		return sortedPrinter(printerFactory.getListPrinter(printerFactory.getStringPrinter(printSettings), printSettings), rawValueOrder);
+	}
+
+	private static <T> Printer<Collection<T>> sortedPrinter(Printer<Collection<T>> printer, Comparator<? super T> order) {
+		final Comparator<? super T> nullSafeOrder = Comparator.nullsLast(order);
+		return values -> printer.apply(values.stream().sorted(nullSafeOrder).toList());
 	}
 
 	@Override
