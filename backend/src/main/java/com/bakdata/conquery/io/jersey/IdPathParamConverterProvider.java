@@ -66,7 +66,7 @@ public final class IdPathParamConverterProvider implements ParamConverterProvide
 		if (obj == null || obj.getClass() != this.getClass()) {
 			return false;
 		}
-		var that = (IdPathParamConverterProvider) obj;
+		final IdPathParamConverterProvider that = (IdPathParamConverterProvider) obj;
 		return Objects.equals(this.metaStorage, that.metaStorage) &&
 			   Objects.equals(this.namespacedStorageProvider, that.namespacedStorageProvider);
 	}

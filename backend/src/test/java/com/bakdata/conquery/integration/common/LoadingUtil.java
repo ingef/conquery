@@ -510,7 +510,7 @@ public class LoadingUtil {
 		mapper.setConfig(mapper.getDeserializationConfig().withView(View.Api.class));
 
 		List<T> result = new ArrayList<>(node.size());
-		for (var child : node) {
+		for (final JsonNode child : node) {
 			T value;
 			try {
 				value = mapper.readerFor(expectedType).readValue(child);

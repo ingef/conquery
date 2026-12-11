@@ -34,8 +34,12 @@ jobs:
       fail-fast: true
       matrix:
         test-group:
-          - name: Unit Test
-            flags: -pl backend,news-service -DexcludedGroups="INTEGRATION_PROGRAMMATIC, INTEGRATION_JSON, INTEGRATION_SQL_BACKEND"
+          - name: Unit Test backend
+          - flags: -pl backend -DexcludedGroups="INTEGRATION_PROGRAMMATIC, INTEGRATION_JSON, INTEGRATION_SQL_BACKEND"
+          - name: Unit Test news-service
+            flags: -pl news-service
+          - name: Unit Test sql-connector
+            flags: -pl sql-connector
           - name: Programmatic Integration Tests
             flags: -pl backend -Dgroups="INTEGRATION_PROGRAMMATIC"
           - name: JSON based Integration Tests
