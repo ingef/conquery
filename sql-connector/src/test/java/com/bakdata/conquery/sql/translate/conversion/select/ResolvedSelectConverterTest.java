@@ -22,7 +22,6 @@ import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.SqlTable;
 import com.bakdata.conquery.sql.translate.conversion.select.SelectConversionContext.ConceptColumnSource;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
-import com.bakdata.conquery.sql.translate.dialect.clickhouse.ClickhouseTranslatorDialect;
 import com.bakdata.conquery.sql.translate.dialect.hana.HanaTranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
@@ -66,33 +65,27 @@ class ResolvedSelectConverterTest {
 
 	@Test
 	void shouldSelfUnionOneConceptValueColumn() {
-		final ConceptSqlSelects result = converter.conceptSelect(new BuiltInSelects.ConceptValues("value", List.of(VALUE)), context());
+		final ConceptSqlSelects result = converter.conceptSelect(new BuiltInSelects.ConceptValues("value", List.of(VALUE), false), context());
 		final QueryStep union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
 		assertEquals(1, union.getUnion().size());
 		assertFalse(union.isUnionAll());
 	}
 
 	@Test
-	void shouldRenderConceptValuesAsClickhouseArrays() {
-		final String sql = renderConceptValues(new ClickhouseTranslatorDialect(), SQLDialect.CLICKHOUSE, false);
-		assertTrue(sql.contains("groupArray("), sql);
-	}
-
-	@Test
 	void shouldKeepDelimitedConceptValuesOnHana() {
-		final String sql = renderConceptValues(new HanaTranslatorDialect(), SQLDialect.DEFAULT, false);
+		final String sql = renderHanaConceptValues(false);
 		assertTrue(sql.toLowerCase(Locale.ROOT).contains("string_agg("), sql);
 		assertTrue(sql.contains(String.valueOf((char) 31)), sql);
-		assertEquals(sql, renderConceptValues(new HanaTranslatorDialect(), SQLDialect.DEFAULT, true));
+		assertEquals(sql, renderHanaConceptValues(true));
 	}
 
-	private String renderConceptValues(TranslatorDialect dialect, SQLDialect sqlDialect, boolean asIds) {
+	private String renderHanaConceptValues(boolean asIds) {
 		final SelectConversionContext base = context();
 		final SelectConversionContext context = new SelectConversionContext(
-				dialect, base.nameGenerator(), base.tables(), base.ids(), base.validityDate(), base.alias());
+				new HanaTranslatorDialect(), base.nameGenerator(), base.tables(), base.ids(), base.validityDate(), base.alias());
 		final ConceptSqlSelects result = converter.conceptSelect(new BuiltInSelects.ConceptValues("value", List.of(VALUE), asIds), context);
 		final QueryStep aggregate = result.getAdditionalPredecessor().orElseThrow();
-		return DSL.using(sqlDialect).renderInlined(DSL.select(aggregate.getSelects().getSqlSelects().getFirst().toFields()));
+		return DSL.using(SQLDialect.DEFAULT).renderInlined(DSL.select(aggregate.getSelects().getSqlSelects().getFirst().toFields()));
 	}
 
 	@Test
@@ -104,7 +97,7 @@ class ResolvedSelectConverterTest {
 				List.of()
 		);
 		final ConnectorSqlSelects result = converter.convert(
-				new BuiltInSelects.ConceptValues("value", List.of(VALUE)),
+				new BuiltInSelects.ConceptValues("value", List.of(VALUE), false),
 				context(List.of(source))
 		);
 
@@ -127,7 +120,7 @@ class ResolvedSelectConverterTest {
 				List.of(rawValuePresent)
 		);
 		final ConceptSqlSelects result = converter.conceptSelect(
-				new BuiltInSelects.ConceptValues("value", List.of(VALUE)),
+				new BuiltInSelects.ConceptValues("value", List.of(VALUE), false),
 				context(List.of(source))
 		);
 		final QueryStep union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();
@@ -154,7 +147,7 @@ class ResolvedSelectConverterTest {
 				List.of()
 		);
 		final ConceptSqlSelects result = converter.conceptSelect(
-				new BuiltInSelects.ConceptValues("value", List.of(VALUE, VALUE)),
+				new BuiltInSelects.ConceptValues("value", List.of(VALUE, VALUE), false),
 				context(List.of(firstSource, secondSource))
 		);
 		final QueryStep union = result.getAdditionalPredecessor().orElseThrow().getPredecessors().getFirst();

@@ -90,7 +90,7 @@ class BuiltInOperationsTest {
 				),
 				new BuiltInSelects.DateUnion("date-union", new DateColumns.Pair(START, END)),
 				new BuiltInSelects.DateDistance("date-distance", START, ChronoUnit.DAYS, LocalDate.of(2026, 8, 27)),
-				new BuiltInSelects.ConceptValues("concept-values", List.of(CODE)),
+				new BuiltInSelects.ConceptValues("concept-values", List.of(CODE), false),
 				new BuiltInSelects.EventDateUnion("event-date-union"),
 				new BuiltInSelects.EventDurationSum("event-duration-sum"),
 				new BuiltInSelects.Exists("exists")

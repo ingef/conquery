@@ -18,7 +18,6 @@ import com.bakdata.conquery.sql.model.schema.EntitySchema;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.ResolvedConnector;
 import com.bakdata.conquery.sql.model.schema.ResolvedValidityDate;
-import com.bakdata.conquery.sql.model.schema.SqlTable;
 import com.bakdata.conquery.sql.translate.conversion.condition.ResolvedConditionConverter;
 import com.bakdata.conquery.sql.translate.conversion.filter.FilterConversionContext;
 import com.bakdata.conquery.sql.translate.conversion.filter.ResolvedFilterConverter;
@@ -113,27 +112,31 @@ final class ResolvedConceptTranslator {
 		restriction.ifPresent(range -> filters.add(new SqlFilters(ConnectorSqlSelects.none(),
 				WhereClauses.builder().eventFilter(Conditions.dateRestriction(dialect.dateRangeLiteral(range), validityDate)).build())));
 		List<ConnectorSqlSelects> selects = new ArrayList<>();
-		final Map<ResolvedColumn, String> conceptIdColumns = new HashMap<>();
+		String conceptIdColumn = null;
+		final ResolvedColumn column = connector.conceptColumn().orElse(null);
 		for (ResolvedSelect select : concept.selects()) {
-			if (select instanceof BuiltInSelects.ConceptValues values) {
-				values.columns().stream()
-						.filter(column -> column.table().equals(connector.table()))
-						.findFirst()
-						.ifPresent(column -> {
-							final List<SelectConversionContext.ConceptColumnSource> sources = values.asIds()
-									? conceptValueSources(column, connector, plan, dialect)
-									: List.of();
-							final String alias = sources.isEmpty()
-									? names.selectName(select)
-									: conceptIdColumns.computeIfAbsent(column, ignored ->
-											names.intermediateColumnName(names.selectName(select), "resolved-concept-id"));
-							final BuiltInSelects.ConceptValues connectorValues = new BuiltInSelects.ConceptValues(
-									values.name(), List.of(column), values.asIds());
-							selects.add(selectConverter.convert(connectorValues,
-									selectContext(dialect, names, plan, operationIds, validityDate, stratificationDate, connectorName,
-											alias, sources)));
-						});
+			if (column == null || !(select instanceof BuiltInSelects.ConceptValues values) || !values.columns().contains(column)) {
+				continue;
 			}
+			final List<SelectConversionContext.ConceptColumnSource> sources = values.asIds()
+					? conceptValueSources(column, connector, plan, dialect)
+					: List.of();
+			final String alias;
+			if (sources.isEmpty()) {
+				alias = names.selectName(select);
+			}
+			else {
+				if (conceptIdColumn != null) {
+					continue;
+				}
+				conceptIdColumn = names.intermediateColumnName(names.selectName(select), "resolved-concept-id");
+				alias = conceptIdColumn;
+			}
+			final BuiltInSelects.ConceptValues connectorValues = new BuiltInSelects.ConceptValues(
+					values.name(), List.of(column), values.asIds());
+			selects.add(selectConverter.convert(connectorValues,
+					selectContext(dialect, names, plan, operationIds, validityDate, stratificationDate, connectorName,
+							alias, sources)));
 		}
 		for (ResolvedSelect select : connector.selects()) {
 			selects.add(selectConverter.convert(select, selectContext(dialect, names, plan, operationIds, validityDate,
@@ -143,9 +146,10 @@ final class ResolvedConceptTranslator {
 		org.jooq.Table<org.jooq.Record> sourceTable = connector.conceptIdMapping()
 				.map(mapping -> mapping.selectedConcepts(plan.sourceTable(), dialect))
 				.orElse(plan.sourceTable());
+		final Optional<String> resolvedIdColumn = Optional.ofNullable(conceptIdColumn);
 		return ConnectorCteTranslator.translateConnector(ConnectorCtePipelineAssembler.assemble(
 						plan, sourceTable, ids, validityDate, selects, filters, stratificationTable))
-				.map(step -> new ConnectorCompilation(connector, plan, step, conceptIdColumns));
+				.map(step -> new ConnectorCompilation(connector, plan, step, resolvedIdColumn));
 	}
 
 	private static List<SelectConversionContext.ConceptColumnSource> conceptValueSources(
@@ -173,12 +177,12 @@ final class ResolvedConceptTranslator {
 		if (!(select instanceof BuiltInSelects.ConceptValues values)) {
 			return List.of();
 		}
-		final Map<SqlTable, Integer> nextConnector = new HashMap<>();
+		final Map<ResolvedColumn, Integer> nextConnector = new HashMap<>();
 		return values.columns().stream().map(column -> {
 			final List<ConnectorCompilation> candidates = connectors.stream()
-					.filter(item -> item.connector().table().equals(column.table()))
+					.filter(item -> item.connector().conceptColumn().filter(column::equals).isPresent())
 					.toList();
-			final int index = nextConnector.merge(column.table(), 1, Integer::sum) - 1;
+			final int index = nextConnector.merge(column, 1, Integer::sum) - 1;
 			if (index >= candidates.size()) {
 				final String qualifier = SchemaSql.tableName(column.table()).last();
 				return new SelectConversionContext.ConceptColumnSource(
@@ -190,7 +194,7 @@ final class ResolvedConceptTranslator {
 			final ConnectorCompilation candidate = candidates.get(index);
 			final String qualifier = candidate.plan().tables().cteName(ConceptCteStep.PREPROCESSING);
 			final String name = values.asIds()
-					? candidate.conceptIdColumns().getOrDefault(column, column.physicalName())
+					? candidate.conceptIdColumn().orElse(column.physicalName())
 					: column.physicalName();
 			return new SelectConversionContext.ConceptColumnSource(
 					qualifier,
@@ -253,7 +257,7 @@ final class ResolvedConceptTranslator {
 	}
 
 	private record ConnectorCompilation(
-			ResolvedConnector connector, ConnectorCtePlan plan, QueryStep step, Map<ResolvedColumn, String> conceptIdColumns
+			ResolvedConnector connector, ConnectorCtePlan plan, QueryStep step, Optional<String> conceptIdColumn
 	) {
 	}
 }

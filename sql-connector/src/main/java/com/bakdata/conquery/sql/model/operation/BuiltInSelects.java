@@ -71,10 +71,6 @@ public final class BuiltInSelects {
 			boolean asIds
 	) implements ResolvedSelect {
 
-		public ConceptValues(String name, List<ResolvedColumn> columns) {
-			this(name, columns, false);
-		}
-
 		public ConceptValues {
 			columns = ModelNormalization.immutableCopy(columns);
 		}

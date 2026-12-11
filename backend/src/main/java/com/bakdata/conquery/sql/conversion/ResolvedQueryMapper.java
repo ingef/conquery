@@ -167,9 +167,11 @@ public final class ResolvedQueryMapper {
 		final ResolvedValidityDate validityDate = validityDate(table.findValidityDate());
 		final List<ResolvedFilter> filters = table.getFilters().stream()
 				.map(filter -> ResolvedFilterAdapter.map(filter, endDate)).toList();
+		final Optional<ResolvedColumn> conceptColumn = Optional.ofNullable(connector.getColumn())
+				.map(id -> ModelMapper.map(id.resolve()));
 		return new ResolvedConnector(
 				connector.getName(), sqlTable, primaryId, secondaryId, validityDate,
-				filters, selects, conditions, Optional.of(mappingSelection)
+				filters, selects, conditions, Optional.of(mappingSelection), conceptColumn
 		);
 	}
 

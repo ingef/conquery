@@ -164,7 +164,8 @@ class DefaultSqlTranslatorTest {
 				List.of(),
 				List.of(),
 				List.of(),
-				Optional.of(new ConceptIdMappingSelection(mappingSource, Set.of(4, 7), false, true, 0))
+				Optional.of(new ConceptIdMappingSelection(mappingSource, Set.of(4, 7), false, true, 0)),
+				Optional.of(conceptColumn)
 		);
 		ResolvedQuery query = new ResolvedQuery(
 				new EntitySchema(ENTITY_ID),
@@ -172,7 +173,7 @@ class DefaultSqlTranslatorTest {
 						"diagnosis",
 						List.of(connector),
 						List.of(new BuiltInSelects.ConceptValues("concept ids", List.of(conceptColumn), true),
-								new BuiltInSelects.ConceptValues("raw values", List.of(conceptColumn))),
+								new BuiltInSelects.ConceptValues("raw values", List.of(conceptColumn), false)),
 						DateAggregationAction.BLOCK
 				),
 				false,
@@ -200,28 +201,31 @@ class DefaultSqlTranslatorTest {
 		final SqlTable events = SqlTable.of("events", "catalog", "events");
 		final ResolvedColumn conceptColumn = new ResolvedColumn(
 				"events.diagnosis", events, "diagnosis", MajorTypeId.STRING, true);
+		final ResolvedColumn outpatientColumn = new ResolvedColumn(
+				"events.outpatient_diagnosis", events, "outpatient_diagnosis", MajorTypeId.STRING, true);
 		final ResolvedColumn primary = new ResolvedColumn(
 				"events.entity-id", events, "person_id", MajorTypeId.STRING, false);
 		final ResolvedConnector first = new ResolvedConnector(
 				"inpatient", events, primary, Optional.empty(), new ResolvedValidityDate.None(),
-				List.of(), List.of(), List.of());
+				List.of(), List.of(), List.of(), Optional.empty(), Optional.of(conceptColumn));
 		final ResolvedConnector second = new ResolvedConnector(
 				"outpatient", events, primary, Optional.empty(), new ResolvedValidityDate.None(),
-				List.of(), List.of(), List.of());
+				List.of(), List.of(), List.of(), Optional.empty(), Optional.of(outpatientColumn));
 		final ResolvedQuery query = new ResolvedQuery(
 				new EntitySchema(ENTITY_ID),
 				new ConceptNode("diagnosis", List.of(first, second),
 						List.of(new BuiltInSelects.ConceptValues(
-								"concept ids", List.of(conceptColumn, conceptColumn))),
+								"raw values", List.of(conceptColumn, outpatientColumn), false)),
 						DateAggregationAction.BLOCK),
 				false,
-				List.of(new ResultColumn("concept-ids", new ResultType.ListT(ResultType.Primitive.STRING))));
+				List.of(new ResultColumn("raw-values", new ResultType.ListT(ResultType.Primitive.STRING))));
 
 		final TranslatedQuery compiled = new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT))
 				.translate(query, new HanaTranslatorDialect());
 
-		assertTrue(compiled.sql().contains("concept_diagnosis_inpatient-0-preprocessing"), compiled.sql());
-		assertTrue(compiled.sql().contains("concept_diagnosis_outpatient-0-preprocessing"), compiled.sql());
+		assertTrue(compiled.sql().contains("\"concept_diagnosis_inpatient-0-preprocessing\".\"diagnosis\""), compiled.sql());
+		assertTrue(compiled.sql().contains("\"concept_diagnosis_outpatient-0-preprocessing\".\"outpatient_diagnosis\""), compiled.sql());
+		assertTrue(compiled.sql().contains("\"events\".\"outpatient_diagnosis\""), compiled.sql());
 	}
 
 	@Test

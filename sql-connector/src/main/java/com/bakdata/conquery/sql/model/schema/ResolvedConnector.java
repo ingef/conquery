@@ -23,7 +23,8 @@ public record ResolvedConnector(
 		@NotNull List<@NotNull @Valid ResolvedFilter> filters,
 		@NotNull List<@NotNull @Valid ResolvedSelect> selects,
 		@NotNull List<@NotNull @Valid ResolvedCondition> conditions,
-		@NotNull Optional<ConceptIdMappingSelection> conceptIdMapping
+		@NotNull Optional<ConceptIdMappingSelection> conceptIdMapping,
+		@NotNull Optional<@Valid ResolvedColumn> conceptColumn
 ) {
 
 	public ResolvedConnector(
@@ -36,7 +37,7 @@ public record ResolvedConnector(
 			List<ResolvedSelect> selects,
 			List<ResolvedCondition> conditions
 	) {
-		this(logicalId, table, primaryId, secondaryId, validityDate, filters, selects, conditions, Optional.empty());
+		this(logicalId, table, primaryId, secondaryId, validityDate, filters, selects, conditions, Optional.empty(), Optional.empty());
 	}
 
 	public ResolvedConnector {
@@ -51,6 +52,11 @@ public record ResolvedConnector(
 				|| primaryId == null
 				|| secondaryId == null
 				|| table.equals(primaryId.table()) && secondaryId.stream().map(ResolvedColumn::table).allMatch(table::equals);
+	}
+
+	@AssertTrue(message = "concept column must belong to the connector table")
+	public boolean isConceptColumnOnConnectorTable() {
+		return table == null || conceptColumn == null || conceptColumn.stream().map(ResolvedColumn::table).allMatch(table::equals);
 	}
 
 	@AssertTrue(message = "validity-date columns must belong to the connector table")
