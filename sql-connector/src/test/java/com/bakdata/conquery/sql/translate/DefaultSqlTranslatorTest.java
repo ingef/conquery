@@ -28,6 +28,7 @@ import com.bakdata.conquery.sql.model.node.OrNode;
 import com.bakdata.conquery.sql.model.operation.BuiltInFilters;
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.operation.ResolvedSelect;
+import com.bakdata.conquery.sql.model.operation.aggregation.CountAggregation;
 import com.bakdata.conquery.sql.model.operation.aggregation.SumAggregation;
 import com.bakdata.conquery.sql.model.range.NumberRange;
 import com.bakdata.conquery.sql.model.result.ResultColumn;
@@ -36,6 +37,7 @@ import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.ResolvedConnector;
 import com.bakdata.conquery.sql.model.schema.ResolvedValidityDate;
 import com.bakdata.conquery.sql.model.schema.SqlTable;
+import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.dialect.clickhouse.ClickhouseTranslatorDialect;
 import com.bakdata.conquery.sql.translate.dialect.hana.HanaTranslatorDialect;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
@@ -125,8 +127,47 @@ class DefaultSqlTranslatorTest {
 		assertEquals(1, Pattern.compile("\\bsum\\(").matcher(sql).results().count(), sql);
 		assertEquals(1, Pattern.compile("\\brow_number\\(").matcher(sql).results().count(), sql);
 		assertTrue(sql.contains("\"minimum_total-1\" >= 10"), sql);
-		assertTrue(sql.contains("\"minimum_total-1\" as \"total-1\""), sql);
+		assertProjectionAlias(sql, "minimum_total-1", "total-1");
 		assertEquals("total-1", compiled.columns().get(1).sqlAlias());
+	}
+
+	@Test
+	void shouldShareANativeDistinctCountOnHana() {
+		assertSharedDistinctCount(new HanaTranslatorDialect(), SQLDialect.DEFAULT, "\\bcount\\(distinct\\s");
+	}
+
+	@Test
+	void shouldShareANativeDistinctCountOnClickhouse() {
+		assertSharedDistinctCount(new ClickhouseTranslatorDialect(), SQLDialect.CLICKHOUSE, "\\buniqExact\\(");
+	}
+
+	private static void assertSharedDistinctCount(TranslatorDialect dialect, SQLDialect sqlDialect, String countPattern) {
+		final ResolvedColumn code = new ResolvedColumn("code", ENTITIES, "code", MajorTypeId.STRING, true);
+		final ResolvedConnector connector = new ResolvedConnector(
+				"claims", ENTITIES, ENTITY_ID, Optional.empty(), new ResolvedValidityDate.None(),
+				List.of(new BuiltInFilters.AggregationRange("minimum count",
+						new CountAggregation(code, List.of(code)), NumberRange.atLeast(2))),
+				List.of(new BuiltInSelects.Aggregation("code count", new CountAggregation(code, List.of(code)))),
+				List.of());
+		final ResolvedQuery query = new ResolvedQuery(
+				new EntitySchema(ENTITY_ID),
+				new ConceptNode("claims", List.of(connector), List.of(), DateAggregationAction.BLOCK),
+				false,
+				List.of(new ResultColumn("code-count", ResultType.Primitive.INTEGER)));
+
+		final TranslatedQuery compiled = new DefaultSqlTranslator(DSL.using(sqlDialect)).translate(query, dialect);
+		final String sql = compiled.sql();
+
+		assertEquals(1, Pattern.compile(countPattern).matcher(sql).results().count(), sql);
+		assertFalse(Pattern.compile("\\brow_number\\s*\\(", Pattern.CASE_INSENSITIVE).matcher(sql).find(), sql);
+		assertTrue(sql.contains("\"minimum_count-1\" >= 2"), sql);
+		assertProjectionAlias(sql, "minimum_count-1", "code_count-1");
+		assertEquals("code_count-1", compiled.columns().get(1).sqlAlias());
+	}
+
+	private static void assertProjectionAlias(String sql, String source, String alias) {
+		final String projection = "\"%s\"\\s+(?:as\\s+)?\"%s\"".formatted(Pattern.quote(source), Pattern.quote(alias));
+		assertTrue(Pattern.compile(projection).matcher(sql).find(), sql);
 	}
 
 	@Test

@@ -50,6 +50,11 @@ public interface TranslatorDialect {
 		throw new UnsupportedOperationException("Boolean aggregation is not implemented by this dialect");
 	}
 
+	/** Counts the exact number of distinct non-null values in one field. */
+	default Field<Integer> countDistinct(Field<?> field) {
+		return DSL.countDistinct(field);
+	}
+
 	default Field<?> arrayOut(List<Field<String>> fields) {
 		throw new UnsupportedOperationException("Array output is not implemented by this dialect");
 	}

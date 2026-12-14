@@ -24,6 +24,8 @@ import com.bakdata.conquery.sql.model.schema.DateColumns;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.SqlTable;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
+import com.bakdata.conquery.sql.translate.dialect.clickhouse.ClickhouseTranslatorDialect;
+import com.bakdata.conquery.sql.translate.dialect.hana.HanaTranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
@@ -102,7 +104,30 @@ class ResolvedAggregationConverterTest {
 	}
 
 	@Test
-	void shouldCountDistinctValues() {
+	void shouldCountDistinctValuesNativelyOnHana() {
+		assertNativeDistinctCount(new HanaTranslatorDialect(), SQLDialect.DEFAULT, "count(distinct \"preprocessing\".\"value\")");
+	}
+
+	@Test
+	void shouldCountDistinctValuesNativelyOnClickhouse() {
+		assertNativeDistinctCount(new ClickhouseTranslatorDialect(), SQLDialect.CLICKHOUSE, "uniqexact(\"preprocessing\".\"value\")");
+	}
+
+	private void assertNativeDistinctCount(TranslatorDialect dialect, SQLDialect sqlDialect, String expectedCount) {
+		final AggregationConversionContext context = new AggregationConversionContext(
+				dialect, CONTEXT.nameGenerator(), TABLES, CONTEXT.ids(), CONTEXT.alias()
+		);
+		final CommonAggregationSelect<?> result = converter.convert(new CountAggregation(VALUE, List.of(VALUE)), context);
+
+		assertEquals(List.of("\"events\".\"value\""), renderRootSelects(result));
+		final Field<?> groupedCount = result.getGroupBy().select();
+		final String sql = render(groupedCount, sqlDialect);
+		assertTrue(sql.startsWith("nullif(" + expectedCount + ", 0) "), sql);
+		assertEquals(CONTEXT.alias(), groupedCount.getName());
+	}
+
+	@Test
+	void shouldUseAWindowWhenCountingValuesByADifferentKey() {
 		final CommonAggregationSelect<?> result = converter.convert(
 				new CountAggregation(VALUE, List.of(PERSON)),
 				CONTEXT
@@ -122,13 +147,15 @@ class ResolvedAggregationConverterTest {
 	@Test
 	void shouldCombineMultipleDistinctKeysWithoutABooleanLiteralIdentity() {
 		final CommonAggregationSelect<?> result = converter.convert(
-				new CountAggregation(VALUE, List.of(PERSON, AMOUNT)),
+				new CountAggregation(VALUE, List.of(PERSON, VALUE)),
 				CONTEXT
 		);
 
+		assertEquals("row_number() over (partition by \"events\".\"id\", \"events\".\"person_id\", \"events\".\"value\") as \"event-count-row-number\"",
+				renderRootSelects(result).getLast());
 		final String count = render(result.getGroupBy().select(), SQLDialect.DEFAULT);
 		assertTrue(count.contains("\"preprocessing\".\"person_id\" is not null"), count);
-		assertTrue(count.contains("\"preprocessing\".\"amount\" is not null"), count);
+		assertTrue(count.contains("\"preprocessing\".\"value\" is not null"), count);
 		assertFalse(count.contains("false"), count);
 	}
 

@@ -22,29 +22,28 @@ final class CountAggregationConverter {
 			CountAggregation aggregation,
 			AggregationConversionContext context
 	) {
-		ExtractingSqlSelect<Object> countSelect = rootSelect(aggregation.column(), context);
-		List<ExtractingSqlSelect<Object>> distinctSelects = aggregation.distinctBy().stream()
-				.map(column -> rootSelect(column, context))
-				.toList();
-		List<SingleColumnSqlSelect> rootSelects = Stream.concat(Stream.of(countSelect), distinctSelects.stream())
-				.distinct()
-				.map(SingleColumnSqlSelect.class::cast)
-				.toList();
-
-		String aggregationSource = context.tables().cteName(ConceptCteStep.PREPROCESSING);
-		String[] requiredColumns = rootSelects.stream()
-				.flatMap(select -> select.requiredColumns().stream())
-				.distinct()
-				.toArray(String[]::new);
-		if (distinctSelects.isEmpty()) {
+		final ExtractingSqlSelect<Object> countSelect = rootSelect(aggregation.column(), context);
+		final String aggregationSource = context.tables().cteName(ConceptCteStep.PREPROCESSING);
+		final Field<Object> countValue = countSelect.qualify(aggregationSource).select();
+		final List<ResolvedColumn> distinctBy = aggregation.distinctBy();
+		final boolean distinctOnCountedColumn = distinctBy.size() == 1 && distinctBy.getFirst().equals(aggregation.column());
+		if (distinctBy.isEmpty() || distinctOnCountedColumn) {
+			final Field<Integer> count = distinctOnCountedColumn ? context.dialect().countDistinct(countValue) : DSL.count(countValue);
 			final FieldWrapper<Integer> groupedCount = new FieldWrapper<>(
-					DSL.nullif(DSL.count(countSelect.qualify(aggregationSource).select()), 0).as(context.alias()),
-					requiredColumns);
+					DSL.nullif(count, 0).as(context.alias()), countSelect.column());
 			return CommonAggregationSelect.<Integer>builder()
-					.rootSelects(rootSelects)
+					.rootSelect(countSelect)
 					.groupBy(groupedCount)
 					.build();
 		}
+
+		final List<ExtractingSqlSelect<Object>> distinctSelects = distinctBy.stream()
+				.map(column -> rootSelect(column, context))
+				.toList();
+		final List<SingleColumnSqlSelect> rootSelects = Stream.concat(Stream.of(countSelect), distinctSelects.stream())
+				.distinct()
+				.map(SingleColumnSqlSelect.class::cast)
+				.toList();
 
 		final FieldWrapper<Integer> rowNumber = PartitioningUtil.rowNumber(
 				context.preprocessingIds(),
@@ -56,9 +55,9 @@ final class CountAggregationConverter {
 				.reduce(Condition::or)
 				.orElseThrow();
 		final Condition firstWithKey = rowNumber.qualify(aggregationSource).select().eq(DSL.inline(1)).and(anyKeyPresent);
-		final Field<?> countValue = DSL.when(firstWithKey, countSelect.qualify(aggregationSource).select());
+		final Field<?> firstValue = DSL.when(firstWithKey, countValue);
 		final FieldWrapper<Integer> groupedCount = new FieldWrapper<>(
-				DSL.nullif(DSL.count(countValue), 0).as(context.alias()));
+				DSL.nullif(DSL.count(firstValue), 0).as(context.alias()));
 
 		return CommonAggregationSelect.<Integer>builder()
 				.rootSelects(Stream.concat(rootSelects.stream(), Stream.of(rowNumber)).toList())

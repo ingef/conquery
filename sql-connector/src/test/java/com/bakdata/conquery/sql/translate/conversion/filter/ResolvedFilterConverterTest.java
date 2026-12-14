@@ -199,6 +199,18 @@ class ResolvedFilterConverterTest {
 	}
 
 	@Test
+	void shouldFilterOnTheGroupedDistinctCount() {
+		final SqlFilters result = converter.convert(new BuiltInFilters.AggregationRange(
+				"distinct event count", new CountAggregation(STRING_COLUMN, List.of(STRING_COLUMN)), NumberRange.closed(2, 8)
+		), CONTEXT);
+
+		final Field<?> groupedCount = result.getSelects().getAggregationSelects().getFirst().toFields().getFirst();
+		final String sql = DSL.using(SQLDialect.DEFAULT).renderInlined(DSL.select(groupedCount));
+		assertTrue(sql.contains("nullif(count(distinct \"preprocessing\".\"event_code\"), 0)"), sql);
+		assertGroupFilter(result, groupedCount, field -> field.ge(2).and(field.le(8)));
+	}
+
+	@Test
 	void shouldDispatchExtensionFilter() {
 		Converter<ExtensionFilter, SqlFilters, FilterConversionContext> extension = new Converter<>() {
 			@Override

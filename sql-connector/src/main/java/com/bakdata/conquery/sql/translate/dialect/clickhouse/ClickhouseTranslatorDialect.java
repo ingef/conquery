@@ -67,6 +67,11 @@ public class ClickhouseTranslatorDialect implements TranslatorDialect {
   }
 
   @Override
+  public Field<Integer> countDistinct(Field<?> value) {
+    return function("uniqExact", Integer.class, value);
+  }
+
+  @Override
   public Field<?> externalStringValues(List<String> values) {
     return array(values.toArray());
   }
