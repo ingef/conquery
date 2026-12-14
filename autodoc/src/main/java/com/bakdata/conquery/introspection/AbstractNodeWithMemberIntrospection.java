@@ -2,7 +2,9 @@ package com.bakdata.conquery.introspection;
 
 import java.io.File;
 import java.util.Arrays;
+import java.util.Optional;
 
+import com.github.javaparser.ast.body.BodyDeclaration;
 import com.github.javaparser.ast.body.EnumDeclaration;
 import com.github.javaparser.ast.body.FieldDeclaration;
 import com.github.javaparser.ast.body.TypeDeclaration;
@@ -29,10 +31,10 @@ public class AbstractNodeWithMemberIntrospection<VALUE extends NodeWithJavadoc<?
 
 	@Override
 	public Introspection findMethod(MethodInfo method) {
-		var types = Arrays.stream(method.getParameterInfo())
+		final Class<?>[] types = Arrays.stream(method.getParameterInfo())
 						  .map(MethodParameterInfo::getTypeSignatureOrTypeDescriptor)
 						  .map(this::toClass)
-						  .toArray(Class[]::new);
+						  .toArray(Class<?>[]::new);
 
 		return new AbstractJavadocIntrospection<>(
 				file,
@@ -48,7 +50,7 @@ public class AbstractNodeWithMemberIntrospection<VALUE extends NodeWithJavadoc<?
 	@Override
 	public Introspection findField(FieldInfo field) {
 
-		var f = value.getFieldByName(field.getName());
+		final Optional<FieldDeclaration> f = value.getFieldByName(field.getName());
 		if (f.isPresent()) {
 			FieldDeclaration fieldDeclaration = f.get();
 			return new AbstractJavadocIntrospection<>(file, fieldDeclaration);
@@ -58,7 +60,7 @@ public class AbstractNodeWithMemberIntrospection<VALUE extends NodeWithJavadoc<?
 	}
 
 	public Introspection findInnerType(String simpleName) {
-		for (var decl : value.getMembers()) {
+		for (final BodyDeclaration<?> decl : value.getMembers()) {
 			if (decl instanceof NodeWithSimpleName<?> node) {
 				if (!node.getNameAsString().equals(simpleName)) {
 					continue;

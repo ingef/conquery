@@ -2,7 +2,8 @@
   "type": "QUERY_TEST",
   "label": "CONCEPT_VALUES Test",
   "sqlSpec": {
-    "isEnabled": false
+    "isEnabled": true,
+    "supportedDialects": ["CLICKHOUSE"]
   },
   "expectedCsv": "tests/aggregator/CONCEPT_COLUMN_SELECTS/expected_raw.csv",
   "query": {
@@ -59,16 +60,16 @@
         {
           "label": "test_child1",
           "condition": {
-            "type": "PREFIX_LIST",
-            "prefixes": "A"
+            "type": "EQUAL",
+            "values": "A1"
           },
           "children": []
         },
         {
           "label": "test_child2",
           "condition": {
-            "type": "PREFIX_LIST",
-            "prefixes": "B"
+            "type": "EQUAL",
+            "values": "B2"
           },
           "children": []
         }

@@ -51,7 +51,7 @@ public class AutoDoc {
 		docs.mkdirs();
 		for (Group group : GROUPS) {
 			File target = new File(docs, group.getName().replace(' ', '-') + ".md");
-			try (var out = new SimpleWriter(
+			try (final SimpleWriter out = new SimpleWriter(
 					new OutputStreamWriter(new FileOutputStream(target), StandardCharsets.UTF_8)
 			)) {
 				new GroupHandler(scan, group, out, docs.getCanonicalFile().getParentFile()).handle();
