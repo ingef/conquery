@@ -1,0 +1,42 @@
+{
+  "type": "QUERY_TEST",
+  "label": "NOT (A AND B) keeps partial and repeated child matches",
+  "sqlSpec": {
+    "isEnabled": true,
+    "supportedDialects": ["CLICKHOUSE", "HANA"]
+  },
+  "expectedCsv": "tests/query/LOGICAL/EXISTS/NOT_AND.csv",
+  "query": {
+    "type": "CONCEPT_QUERY",
+    "root": {
+      "type": "NEGATION",
+      "child": {
+        "type": "AND",
+        "label": "A and B",
+        "createExists": true,
+        "children": [
+          {
+            "type": "CONCEPT",
+            "ids": ["events.a"],
+            "tables": [{ "id": "events.connector" }],
+            "selects": [
+              "events.exists",
+              "events.exists"
+            ]
+          },
+          {
+            "type": "CONCEPT",
+            "ids": ["events.b"],
+            "tables": [{ "id": "events.connector" }],
+            "selects": "events.exists"
+          }
+        ]
+      }
+    }
+  },
+  "concepts": ["/tests/query/LOGICAL/EXISTS/events.concept.json"],
+  "content": {
+    "secondaryIds": [{ "name": "secondary" }],
+    "tables": ["/tests/query/LOGICAL/EXISTS/events.table.json"]
+  }
+}

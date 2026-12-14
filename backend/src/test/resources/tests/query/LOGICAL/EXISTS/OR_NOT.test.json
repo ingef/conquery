@@ -1,0 +1,40 @@
+{
+  "type": "QUERY_TEST",
+  "label": "NOT B OR A keeps original child order through date inversion",
+  "sqlSpec": {
+    "isEnabled": true,
+    "supportedDialects": ["CLICKHOUSE", "HANA"]
+  },
+  "expectedCsv": "tests/query/LOGICAL/EXISTS/OR_NOT.csv",
+  "query": {
+    "type": "CONCEPT_QUERY",
+    "dateAggregationMode": "LOGICAL",
+    "root": {
+      "type": "OR",
+      "label": "not B or A",
+      "createExists": true,
+      "children": [
+        {
+          "type": "NEGATION",
+          "child": {
+            "type": "CONCEPT",
+            "ids": ["events.b"],
+            "tables": [{ "id": "events.connector" }],
+            "selects": "events.exists"
+          }
+        },
+        {
+          "type": "CONCEPT",
+          "ids": ["events.a"],
+          "tables": [{ "id": "events.connector" }],
+          "selects": "events.exists"
+        }
+      ]
+    }
+  },
+  "concepts": ["/tests/query/LOGICAL/EXISTS/events.concept.json"],
+  "content": {
+    "secondaryIds": [{ "name": "secondary" }],
+    "tables": ["/tests/query/LOGICAL/EXISTS/events.table.json"]
+  }
+}

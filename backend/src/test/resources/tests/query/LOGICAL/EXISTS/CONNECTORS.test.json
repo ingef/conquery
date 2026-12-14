@@ -1,0 +1,57 @@
+{
+  "type": "QUERY_TEST",
+  "label": "Concept and filtered connector matches by secondary ID",
+  "sqlSpec": {
+    "isEnabled": true,
+    "supportedDialects": ["CLICKHOUSE", "HANA"]
+  },
+  "expectedCsv": "tests/query/LOGICAL/EXISTS/CONNECTORS.csv",
+  "query": {
+    "type": "SECONDARY_ID_QUERY",
+    "secondaryId": "secondary",
+    "root": {
+      "type": "CONCEPT",
+      "ids": ["flags"],
+      "selects": "flags.exists",
+      "tables": [
+        {
+          "id": "flags.alpha",
+          "filters": [{ "filter": "flags.alpha.code", "type": "SELECT", "value": "A" }],
+          "selects": "flags.alpha.exists"
+        },
+        {
+          "id": "flags.beta",
+          "filters": [{ "filter": "flags.beta.code", "type": "SELECT", "value": "B" }],
+          "selects": "flags.beta.exists"
+        }
+      ]
+    }
+  },
+  "concepts": [
+    {
+      "type": "TREE",
+      "name": "flags",
+      "selects": { "name": "exists", "type": "EXISTS" },
+      "connectors": [
+        {
+          "name": "alpha",
+          "table": "events",
+          "validityDates": { "name": "datum", "column": "events.datum" },
+          "filters": { "name": "code", "column": "events.code", "type": "SINGLE_SELECT" },
+          "selects": { "name": "exists", "type": "EXISTS" }
+        },
+        {
+          "name": "beta",
+          "table": "events",
+          "validityDates": { "name": "datum", "column": "events.datum" },
+          "filters": { "name": "code", "column": "events.code", "type": "SINGLE_SELECT" },
+          "selects": { "name": "exists", "type": "EXISTS" }
+        }
+      ]
+    }
+  ],
+  "content": {
+    "secondaryIds": [{ "name": "secondary" }],
+    "tables": ["/tests/query/LOGICAL/EXISTS/events.table.json"]
+  }
+}

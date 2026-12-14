@@ -1,0 +1,75 @@
+{
+  "type": "QUERY_TEST",
+  "label": "Negative siblings report their own AND and OR matches",
+  "sqlSpec": {
+    "isEnabled": true,
+    "supportedDialects": ["CLICKHOUSE", "HANA"]
+  },
+  "expectedCsv": "tests/query/LOGICAL/EXISTS/NEGATIVE_SIBLINGS.csv",
+  "query": {
+    "type": "CONCEPT_QUERY",
+    "root": {
+      "type": "OR",
+      "children": [
+        {
+          "type": "AND",
+          "label": "neither",
+          "createExists": true,
+          "children": [
+            {
+              "type": "NEGATION",
+              "child": {
+                "type": "CONCEPT",
+                "ids": ["events.a"],
+                "tables": [{ "id": "events.connector" }],
+                "selects": "events.exists"
+              }
+            },
+            {
+              "type": "NEGATION",
+              "child": {
+                "type": "CONCEPT",
+                "ids": ["events.b"],
+                "tables": [{ "id": "events.connector" }],
+                "selects": "events.exists"
+              }
+            }
+          ]
+        },
+        {
+          "type": "OR",
+          "label": "at least one absent",
+          "createExists": true,
+          "children": [
+            {
+              "type": "NEGATION",
+              "child": {
+                "type": "CONCEPT",
+                "ids": ["events.a"],
+                "tables": [{ "id": "events.connector" }]
+              }
+            },
+            {
+              "type": "NEGATION",
+              "child": {
+                "type": "CONCEPT",
+                "ids": ["events.b"],
+                "tables": [{ "id": "events.connector" }]
+              }
+            }
+          ]
+        },
+        {
+          "type": "CONCEPT",
+          "ids": ["events.c"],
+          "tables": [{ "id": "events.connector" }]
+        }
+      ]
+    }
+  },
+  "concepts": ["/tests/query/LOGICAL/EXISTS/events.concept.json"],
+  "content": {
+    "secondaryIds": [{ "name": "secondary" }],
+    "tables": ["/tests/query/LOGICAL/EXISTS/events.table.json"]
+  }
+}

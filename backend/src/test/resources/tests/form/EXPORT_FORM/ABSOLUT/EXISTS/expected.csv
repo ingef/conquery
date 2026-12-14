@@ -1,0 +1,4 @@
+result,resolution,index,date_range,events a exists,events b exists,A and B,C,combined
+1,quarter,1,2012-01-01/2012-03-31,1,0,0,1,1
+1,quarter,2,2012-04-01/2012-06-30,0,0,0,1,1
+1,quarter,3,2012-07-01/2012-09-30,0,0,0,0,0

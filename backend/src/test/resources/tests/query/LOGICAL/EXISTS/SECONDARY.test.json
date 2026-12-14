@@ -1,0 +1,56 @@
+{
+  "type": "QUERY_TEST",
+  "label": "Partial AND matches stay within their secondary ID",
+  "sqlSpec": {
+    "isEnabled": true,
+    "supportedDialects": ["CLICKHOUSE", "HANA"]
+  },
+  "expectedCsv": "tests/query/LOGICAL/EXISTS/SECONDARY.csv",
+  "query": {
+    "type": "SECONDARY_ID_QUERY",
+    "secondaryId": "secondary",
+    "root": {
+      "type": "OR",
+      "label": "combined",
+      "createExists": true,
+      "children": [
+        {
+          "type": "AND",
+          "label": "A and B",
+          "createExists": true,
+          "children": [
+            {
+              "type": "CONCEPT",
+              "ids": ["events.a"],
+              "tables": [{ "id": "events.connector" }],
+              "selects": "events.exists"
+            },
+            {
+              "type": "CONCEPT",
+              "ids": ["events.b"],
+              "tables": [{ "id": "events.connector" }],
+              "selects": "events.exists"
+            }
+          ]
+        },
+        {
+          "type": "OR",
+          "label": "C",
+          "createExists": true,
+          "children": [
+            {
+              "type": "CONCEPT",
+              "ids": ["events.c"],
+              "tables": [{ "id": "events.connector" }]
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "concepts": ["/tests/query/LOGICAL/EXISTS/events.concept.json"],
+  "content": {
+    "secondaryIds": [{ "name": "secondary" }],
+    "tables": ["/tests/query/LOGICAL/EXISTS/events.table.json"]
+  }
+}

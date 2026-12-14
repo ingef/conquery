@@ -1,0 +1,70 @@
+{
+  "type": "FORM_TEST",
+  "label": "Partial and missing feature matches by quarter",
+  "sqlSpec": {
+    "isEnabled": true,
+    "supportedDialects": ["CLICKHOUSE", "HANA"]
+  },
+  "expectedCsv": {
+    "results": "tests/form/EXPORT_FORM/ABSOLUT/EXISTS/expected.csv"
+  },
+  "form": {
+    "type": "EXPORT_FORM",
+    "queryGroup": "00000000-0000-0000-0000-000000000001",
+    "resolution": "QUARTERS",
+    "alsoCreateCoarserSubdivisions": false,
+    "features": [
+      {
+        "type": "OR",
+        "label": "combined",
+        "createExists": true,
+        "children": [
+          {
+            "type": "AND",
+            "label": "A and B",
+            "createExists": true,
+            "children": [
+              {
+                "type": "CONCEPT",
+                "ids": ["events.a"],
+                "tables": [{ "id": "events.connector" }],
+                "selects": "events.exists"
+              },
+              {
+                "type": "CONCEPT",
+                "ids": ["events.b"],
+                "tables": [{ "id": "events.connector" }],
+                "selects": "events.exists"
+              }
+            ]
+          },
+          {
+            "type": "OR",
+            "label": "C",
+            "createExists": true,
+            "children": [
+              {
+                "type": "CONCEPT",
+                "ids": ["events.c"],
+                "tables": [{ "id": "events.connector" }]
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "timeMode": {
+      "value": "ABSOLUTE",
+      "dateRange": {
+        "min": "2012-01-01",
+        "max": "2012-09-30"
+      }
+    }
+  },
+  "concepts": ["/tests/query/LOGICAL/EXISTS/events.concept.json"],
+  "content": {
+    "secondaryIds": [{ "name": "secondary" }],
+    "tables": ["/tests/query/LOGICAL/EXISTS/events.table.json"],
+    "previousQueryResults": ["tests/form/EXPORT_FORM/ABSOLUT/EXISTS/query_results.csv"]
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "type": "QUERY_TEST",
+  "label": "NOT A AND B preserves child order and the absent A marker",
+  "sqlSpec": {
+    "isEnabled": true,
+    "supportedDialects": ["CLICKHOUSE", "HANA"]
+  },
+  "expectedCsv": "tests/query/LOGICAL/EXISTS/AND_NOT.csv",
+  "query": {
+    "type": "CONCEPT_QUERY",
+    "root": {
+      "type": "AND",
+      "label": "not A and B",
+      "createExists": true,
+      "children": [
+        {
+          "type": "NEGATION",
+          "child": {
+            "type": "CONCEPT",
+            "ids": ["events.a"],
+            "tables": [{ "id": "events.connector" }],
+            "selects": "events.exists"
+          }
+        },
+        {
+          "type": "CONCEPT",
+          "ids": ["events.b"],
+          "tables": [{ "id": "events.connector" }],
+          "selects": "events.exists"
+        }
+      ]
+    }
+  },
+  "concepts": ["/tests/query/LOGICAL/EXISTS/events.concept.json"],
+  "content": {
+    "secondaryIds": [{ "name": "secondary" }],
+    "tables": ["/tests/query/LOGICAL/EXISTS/events.table.json"]
+  }
+}

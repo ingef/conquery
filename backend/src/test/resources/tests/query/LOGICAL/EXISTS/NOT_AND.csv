@@ -1,0 +1,4 @@
+result,dates,events a exists,events a exists_1,events b exists,A and B
+1,{},1,1,0,0
+2,{},0,0,1,0
+4,{},0,0,0,0

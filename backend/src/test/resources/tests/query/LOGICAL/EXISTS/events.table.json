@@ -1,0 +1,10 @@
+{
+  "name": "events",
+  "csv": "tests/query/LOGICAL/EXISTS/events.csv",
+  "primaryColumn": { "name": "pid", "type": "STRING" },
+  "columns": [
+    { "name": "sid", "type": "STRING", "secondaryId": "secondary" },
+    { "name": "datum", "type": "DATE" },
+    { "name": "code", "type": "STRING" }
+  ]
+}

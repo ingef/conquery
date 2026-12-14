@@ -1,0 +1,33 @@
+{
+  "name": "events",
+  "type": "TREE",
+  "selects": {
+    "type": "EXISTS",
+    "name": "exists"
+  },
+  "connectors": {
+    "name": "connector",
+    "column": "events.code",
+    "validityDates": {
+      "name": "datum",
+      "column": "events.datum"
+    }
+  },
+  "children": [
+    {
+      "name": "a",
+      "condition": { "type": "EQUAL", "values": "A" },
+      "children": []
+    },
+    {
+      "name": "b",
+      "condition": { "type": "EQUAL", "values": "B" },
+      "children": []
+    },
+    {
+      "name": "c",
+      "condition": { "type": "EQUAL", "values": "C" },
+      "children": []
+    }
+  ]
+}

@@ -1,0 +1,2 @@
+result,dates,events a exists,events b exists,not A and B
+2,{2012-01-01/2012-01-01},0,1,1
