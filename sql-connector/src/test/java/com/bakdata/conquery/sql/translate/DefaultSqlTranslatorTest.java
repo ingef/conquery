@@ -5,6 +5,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -20,18 +21,23 @@ import com.bakdata.conquery.sql.mapping.ConceptIdMappingSource;
 import com.bakdata.conquery.sql.mapping.ConceptIdMappingTable;
 import com.bakdata.conquery.sql.model.ResolvedQuery;
 import com.bakdata.conquery.sql.model.node.AllEntitiesNode;
+import com.bakdata.conquery.sql.model.node.AndNode;
 import com.bakdata.conquery.sql.model.node.ConceptNode;
+import com.bakdata.conquery.sql.model.node.DateRestrictionNode;
 import com.bakdata.conquery.sql.model.node.ExternalEntity;
 import com.bakdata.conquery.sql.model.node.ExternalNode;
 import com.bakdata.conquery.sql.model.node.NegationNode;
 import com.bakdata.conquery.sql.model.node.OrNode;
+import com.bakdata.conquery.sql.model.node.QueryNode;
 import com.bakdata.conquery.sql.model.operation.BuiltInFilters;
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.operation.ResolvedSelect;
 import com.bakdata.conquery.sql.model.operation.aggregation.CountAggregation;
 import com.bakdata.conquery.sql.model.operation.aggregation.SumAggregation;
+import com.bakdata.conquery.sql.model.range.DateRange;
 import com.bakdata.conquery.sql.model.range.NumberRange;
 import com.bakdata.conquery.sql.model.result.ResultColumn;
+import com.bakdata.conquery.sql.model.schema.DateColumns;
 import com.bakdata.conquery.sql.model.schema.EntitySchema;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.model.schema.ResolvedConnector;
@@ -126,7 +132,8 @@ class DefaultSqlTranslatorTest {
 
 		assertEquals(1, Pattern.compile("\\bsum\\(").matcher(sql).results().count(), sql);
 		assertEquals(1, Pattern.compile("\\brow_number\\(").matcher(sql).results().count(), sql);
-		assertTrue(sql.contains("\"minimum_total-1\" >= 10"), sql);
+		assertTrue(sql.contains("-group_select\".\"minimum_total-1\" >= 10"), sql);
+		assertFalse(sql.contains("join_branches"), sql);
 		assertProjectionAlias(sql, "minimum_total-1", "total-1");
 		assertEquals("total-1", compiled.columns().get(1).sqlAlias());
 	}
@@ -321,9 +328,97 @@ class DefaultSqlTranslatorTest {
 				.translate(query, new HanaTranslatorDialect());
 
 		assertEquals(ColumnRole.ENTITY_ID, compiled.columns().get(0).role());
+		assertTrue(compiled.sql().contains("\"insurance_id\" is not null"), compiled.sql());
+		assertFalse(compiled.sql().contains("join_branches"), compiled.sql());
 		assertEquals(new TranslatedColumn(
 				"secondary-id", "secondary_id", ResultType.Primitive.STRING, ColumnRole.RESULT
 		), compiled.columns().get(1));
+	}
+
+	@Test
+	void shouldKeepDatePredicatesWithoutPackingExcludedEvents() {
+		final ConceptNode events = datedConcept("claims");
+		final DateRange bounds = DateRange.closed(LocalDate.of(2020, 1, 1), LocalDate.of(2020, 12, 31));
+		final String sql = datedSql(new NegationNode(new DateRestrictionNode(bounds, events)));
+
+		assertTrue(sql.contains("\"event_date\" is not null"), sql);
+		assertTrue(sql.contains("2020-01-01"), sql);
+		assertTrue(sql.contains("2020-12-31") || sql.contains("2021-01-01"), sql);
+		assertTrue(sql.contains("left outer join"), sql);
+		assertTrue(sql.contains("\"primary_id\" is null"), sql);
+		assertFalse(sql.contains("previous_end"), sql);
+		assertFalse(sql.contains("interval_complete"), sql);
+		assertFalse(sql.contains("join_branches"), sql);
+	}
+
+	@Test
+	void shouldReadOnlyPositiveDatesForAnAntiJoinButInvertDatesForOr() {
+		final List<QueryNode> operands = List.of(datedConcept("included"), new NegationNode(
+				datedConcept("excluded"), DateAggregationAction.NEGATE));
+		final String and = datedSql(new AndNode(operands, DateAggregationAction.INTERSECT, false));
+		assertTrue(and.contains("included-0-interval_complete"), and);
+		assertFalse(and.contains("excluded-1-interval_complete"), and);
+		assertTrue(and.contains("left outer join"), and);
+
+		final String or = datedSql(new OrNode(operands, DateAggregationAction.MERGE, false));
+		assertTrue(or.contains("excluded-1-interval_complete"), or);
+		assertTrue(or.contains("inverted_dates"), or);
+	}
+
+	@Test
+	void shouldPreserveIntersectionFilteringInsideNegation() {
+		final AndNode intersection = new AndNode(List.of(datedConcept("a"), datedConcept("b")),
+				DateAggregationAction.INTERSECT, false);
+		final String sql = datedSql(new NegationNode(intersection));
+		assertTrue(sql.contains("interval_complete"), sql);
+		assertTrue(sql.contains("greatest("), sql);
+		assertTrue(sql.contains("least("), sql);
+	}
+
+	@Test
+	void shouldOrderFirstAndLastValuesWithoutPackingNegatedEvents() {
+		final SqlTable events = SqlTable.of("events", "catalog", "events");
+		final ResolvedColumn value = new ResolvedColumn("value", events, "value", MajorTypeId.STRING, true);
+		for (final BuiltInSelects.ValueOperation operation : List.of(BuiltInSelects.ValueOperation.FIRST, BuiltInSelects.ValueOperation.LAST)) {
+			final ResolvedSelect select = new BuiltInSelects.Values("value", value, operation, Optional.empty());
+			final ConceptNode concept = new ConceptNode("events", List.of(connectorWithEventDate("events", events, select)),
+					List.of(), DateAggregationAction.MERGE);
+			final ResolvedQuery query = new ResolvedQuery(new EntitySchema(ENTITY_ID), new NegationNode(concept), true,
+					List.of(new ResultColumn("dates", ResultType.Primitive.DATE_RANGE), new ResultColumn("value", ResultType.Primitive.STRING)));
+			final String sql = new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT)).translate(query, new HanaTranslatorDialect()).sql();
+			assertTrue(sql.contains("row_number() over"), sql);
+			assertTrue(sql.substring(sql.indexOf("order by"), sql.indexOf(" from ")).contains("\"event_date\""), sql);
+			assertFalse(sql.contains("interval_complete"), sql);
+			assertFalse(sql.contains("join_branches"), sql);
+		}
+	}
+
+	@Test
+	void shouldRetainIndependentDateUnionBranchWithoutPackingValidity() {
+		final SqlTable events = SqlTable.of("events", "catalog", "events");
+		final ResolvedColumn date = new ResolvedColumn("other", events, "other_date", MajorTypeId.DATE, true);
+		final ResolvedSelect union = new BuiltInSelects.DateUnion("other_dates", new DateColumns.Single(date));
+		final ConceptNode concept = new ConceptNode("events", List.of(connectorWithEventDate("claims", events, union)),
+				List.of(), DateAggregationAction.MERGE);
+		final ResolvedQuery query = new ResolvedQuery(new EntitySchema(ENTITY_ID), concept, false,
+				List.of(new ResultColumn("other_dates", new ResultType.ListT(ResultType.Primitive.DATE_RANGE))));
+		final String sql = new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT)).translate(query, new HanaTranslatorDialect()).sql();
+
+		assertTrue(sql.contains("interval_packing_selects"), sql);
+		assertTrue(sql.contains("full outer join"), sql);
+		assertFalse(sql.contains("claims-0-interval_complete"), sql);
+		assertFalse(sql.contains("claims-0_validity_date"), sql);
+	}
+
+	private static ConceptNode datedConcept(String name) {
+		return new ConceptNode(name, List.of(connectorWithEventDate(name, SqlTable.of(name, "catalog", name))),
+				List.of(), DateAggregationAction.MERGE);
+	}
+
+	private static String datedSql(QueryNode root) {
+		final ResolvedQuery query = new ResolvedQuery(new EntitySchema(ENTITY_ID), root, true,
+				List.of(new ResultColumn("dates", ResultType.Primitive.DATE_RANGE)));
+		return new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT)).translate(query, new HanaTranslatorDialect()).sql();
 	}
 
 	@Test
@@ -371,6 +466,25 @@ class DefaultSqlTranslatorTest {
 	}
 
 	@Test
+	void shouldKeepExcludedEventDatesLocalToTheirConnector() {
+		final ResolvedConnector events = connectorWithEventDate("events", SqlTable.of("events", "catalog", "events"),
+				new BuiltInSelects.EventDateUnion("event_dates"));
+		final ConceptNode excluded = new ConceptNode("excluded", List.of(events), List.of(), DateAggregationAction.BLOCK);
+		final OrNode root = new OrNode(List.of(excluded, datedConcept("included")), DateAggregationAction.MERGE, false);
+		final ResolvedQuery query = new ResolvedQuery(new EntitySchema(ENTITY_ID), root, true, List.of(
+				new ResultColumn("dates", ResultType.Primitive.DATE_RANGE),
+				new ResultColumn("event_dates", new ResultType.ListT(ResultType.Primitive.DATE_RANGE))));
+		final TranslatedQuery compiled = new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT))
+				.translate(query, new HanaTranslatorDialect());
+
+		assertTrue(compiled.sql().contains("events-0-interval_packing_selects"), compiled.sql());
+		assertTrue(compiled.sql().contains("included-1-interval_complete"), compiled.sql());
+		assertFalse(compiled.sql().contains("no_overlap"), compiled.sql());
+		assertEquals(List.of("entity-id", "dates", "event_dates"),
+				compiled.columns().stream().map(TranslatedColumn::outputId).toList());
+	}
+
+	@Test
 	void shouldKeepValidityDateBeforeRepeatedConceptSelectsAcrossConnectors() {
 		SqlTable claims = SqlTable.of("claims", "catalog", "claims");
 		SqlTable prescriptions = SqlTable.of("prescriptions", "catalog", "prescriptions");
@@ -413,6 +527,8 @@ class DefaultSqlTranslatorTest {
 
 		assertTrue(compiled.sql().contains("concept_events_claims-0-preprocessing"));
 		assertTrue(compiled.sql().contains("concept_events_prescriptions-0-preprocessing"));
+		assertTrue(compiled.sql().contains("no_overlap"), compiled.sql());
+		assertTrue(compiled.sql().contains("merge-interval_complete"), compiled.sql());
 		assertEquals(List.of("primary_id", "dates", "found-1", "found-2"),
 				compiled.columns().stream().map(TranslatedColumn::sqlAlias).toList());
 		assertEquals(List.of("entity-id", "validity", "first-found", "second-found"),
@@ -459,7 +575,7 @@ class DefaultSqlTranslatorTest {
 		assertEquals("event-select", compiled.columns().get(1).outputId());
 	}
 
-	private static ResolvedConnector connectorWithEventDate(String logicalId, SqlTable table) {
+	private static ResolvedConnector connectorWithEventDate(String logicalId, SqlTable table, ResolvedSelect... selects) {
 		return new ResolvedConnector(
 				logicalId,
 				table,
@@ -469,7 +585,7 @@ class DefaultSqlTranslatorTest {
 						logicalId + ".date", table, "event_date", MajorTypeId.DATE, true
 				)),
 				List.of(),
-				List.of(),
+				List.of(selects),
 				List.of()
 		);
 	}

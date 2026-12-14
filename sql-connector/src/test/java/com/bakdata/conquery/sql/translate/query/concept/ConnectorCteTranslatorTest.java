@@ -56,15 +56,15 @@ class ConnectorCteTranslatorTest {
 		);
 
 		QueryStep aggregationFilter = ConnectorCteTranslator.translateConnector(input).orElseThrow();
-		QueryStep joinedBranches = aggregationFilter.getPredecessors().getFirst();
-		QueryStep aggregationSelect = joinedBranches.getPredecessors().getFirst();
+		final QueryStep aggregationSelect = aggregationFilter.getPredecessors().getFirst();
 		QueryStep preprocessing = aggregationSelect.getPredecessors().getFirst();
 
 		assertEquals("filtered", aggregationFilter.getCteName());
-		assertEquals("joined", joinedBranches.getCteName());
 		assertEquals("aggregation", aggregationSelect.getCteName());
+		assertTrue(preprocessing.getSelects().getValidityDate().isEmpty());
+		assertTrue(render(aggregationFilter).contains("\"aggregation\".\"score\" < 10"));
 		assertEquals("preprocessing", preprocessing.getCteName());
-		assertEquals("\"joined\"", aggregationFilter.getFromTables().getFirst().toString());
+		assertEquals("\"aggregation\"", aggregationFilter.getFromTables().getFirst().toString());
 		assertEquals("\"preprocessing\"", aggregationSelect.getFromTables().getFirst().toString());
 	}
 
@@ -72,7 +72,7 @@ class ConnectorCteTranslatorTest {
 	void shouldCompilePreprocessingAgainstConnectorTable() {
 		PreprocessingCteInput input = preprocessingInput(Optional.empty());
 
-		QueryStep result = ConnectorCteTranslator.translatePreprocessing(input, "preprocessing");
+		QueryStep result = ConnectorCteTranslator.translatePreprocessing(input, "preprocessing", false);
 
 		assertEquals("preprocessing", result.getCteName());
 		assertTrue(result.getPredecessors().isEmpty());
@@ -102,7 +102,7 @@ class ConnectorCteTranslatorTest {
 				.build();
 		PreprocessingCteInput input = preprocessingInput(Optional.of(stratificationTable));
 
-		QueryStep result = ConnectorCteTranslator.translatePreprocessing(input, "preprocessing");
+		QueryStep result = ConnectorCteTranslator.translatePreprocessing(input, "preprocessing", false);
 
 		assertEquals(name("stratification", "person"), result.getSelects().getIds().getPrimaryColumn().getQualifiedName());
 		assertEquals(
@@ -147,7 +147,7 @@ class ConnectorCteTranslatorTest {
 		SqlFilters sqlFilter = new SqlFilters(
 				ConnectorSqlSelects.none(),
 				WhereClauses.builder()
-						.groupFilter(groupFilter)
+						.groupFilter(source -> groupFilter)
 						.build()
 		);
 
@@ -267,7 +267,7 @@ class ConnectorCteTranslatorTest {
 				WhereClauses.builder()
 						.preprocessingCondition(field(name("events", "status"), String.class).eq("active"))
 						.eventFilter(field(name("events", "score"), Integer.class).greaterThan(0))
-						.groupFilter(field(name("events", "score"), Integer.class).lessThan(10))
+						.groupFilter(source -> field(name(source, "score"), Integer.class).lessThan(10))
 						.build()
 		);
 		return new PreprocessingCteInput(

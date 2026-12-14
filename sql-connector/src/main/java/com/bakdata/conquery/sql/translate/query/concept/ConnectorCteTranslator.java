@@ -41,12 +41,16 @@ public class ConnectorCteTranslator {
 			if (!input.tables().isRequiredStep(cteStep)) {
 				continue;
 			}
+			if (cteStep == ConceptCteStep.JOIN_BRANCHES && !input.withIntervalPacking() && input.additionalPredecessors().isEmpty()) {
+				continue;
+			}
 			previous = Optional.of(translateConnectorStep(input, cteStep, previous));
 		}
 		return previous;
 	}
 
-	static QueryStep translatePreprocessing(PreprocessingCteInput input, String cteName) {
+	static QueryStep translatePreprocessing(PreprocessingCteInput input, String cteName, boolean withIntervalPacking) {
+		final Optional<ColumnDateRange> validity = withIntervalPacking ? Optional.of(input.validityDate()) : Optional.empty();
 		List<SqlSelect> preprocessingSelects = input.sqlSelects().stream()
 				.flatMap(selects -> selects.getPreprocessingSelects().stream())
 				.toList();
@@ -65,7 +69,7 @@ public class ConnectorCteTranslator {
 		if (input.stratificationTable().isEmpty()) {
 			Selects selects = Selects.builder()
 					.ids(input.ids())
-					.validityDate(Optional.of(input.validityDate()))
+					.validityDate(validity)
 					.sqlSelects(preprocessingSelects)
 					.build();
 			return QueryStep.builder()
@@ -94,7 +98,7 @@ public class ConnectorCteTranslator {
 				.on(idConditions.toArray(Condition[]::new));
 		Selects selects = Selects.builder()
 				.ids(stratificationSelects.getIds())
-				.validityDate(Optional.of(input.validityDate()))
+				.validityDate(validity)
 				.stratificationDate(stratificationSelects.getStratificationDate())
 				.sqlSelects(preprocessingSelects)
 				.build();
@@ -160,6 +164,7 @@ public class ConnectorCteTranslator {
 
 		List<Condition> conditions = sqlFilters.stream()
 				.flatMap(sqlFilter -> sqlFilter.getWhereClauses().getGroupFilters().stream())
+				.map(filter -> filter.apply(predecessor.getCteName()))
 				.toList();
 
 		return QueryStep.builder()
@@ -222,7 +227,7 @@ public class ConnectorCteTranslator {
 		String cteName = input.tables().cteName(cteStep);
 		if (cteStep == ConceptCteStep.PREPROCESSING) {
 			// TODO this looks like it can be unwinded
-			return translatePreprocessing(input.preprocessing(), cteName);
+			return translatePreprocessing(input.preprocessing(), cteName, input.withIntervalPacking());
 		}
 
 		QueryStep predecessor = previous.orElseThrow(() -> new IllegalStateException(

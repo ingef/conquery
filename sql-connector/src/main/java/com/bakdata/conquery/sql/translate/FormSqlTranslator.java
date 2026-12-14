@@ -28,6 +28,7 @@ import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.QueryStepComposer;
 import com.bakdata.conquery.sql.translate.query.QueryStepJoiner;
 import com.bakdata.conquery.sql.translate.query.ResolvedQueryStepTranslator;
+import com.bakdata.conquery.sql.translate.query.ValidityDateRequirement;
 import com.bakdata.conquery.sql.translate.rendering.QueryStepRenderer;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -49,7 +50,7 @@ public final class FormSqlTranslator {
 
 	public TranslatedQuery translate(ResolvedFormQuery query, TranslatorDialect dialect) {
 		SqlNameGenerator names = new SqlNameGenerator(dialect.getNameMaxLength());
-		QueryStep finalStep = translateStep(query, dialect, names, new ResolvedQuerySourceStepTranslator(), false);
+		QueryStep finalStep = translateStep(query, dialect, names, new ResolvedQuerySourceStepTranslator(), false, ValidityDateRequirement.PACKED);
 		Select<Record> rendered = renderer.toSelectQuery(finalStep, dialect);
 		return new TranslatedQuery(rendered.getSQL(ParamType.INLINED), TranslatedColumnUtil.create(
 				query.prerequisite().entitySchema(), query.resultColumns(), rendered.getSelect()));
@@ -60,9 +61,11 @@ public final class FormSqlTranslator {
 			TranslatorDialect dialect,
 			SqlNameGenerator names,
 			ResolvedQuerySourceStepTranslator sourceTranslator,
-			boolean reusable
+			boolean reusable,
+			ValidityDateRequirement requirement
 	) {
-		QueryStep prerequisiteRoot = sourceTranslator.translate(query.prerequisite(), dialect, names);
+		final ValidityDateRequirement prerequisiteDates = ValidityDateRequirement.forOutput(!(query.mode() instanceof ResolvedFormMode.Absolute));
+		final QueryStep prerequisiteRoot = sourceTranslator.translate(query.prerequisite(), dialect, names, prerequisiteDates);
 		ResolvedQueryStepTranslator translator = new ResolvedQueryStepTranslator();
 		QueryStep formBase = createFormBase(prerequisiteRoot, query.mode(), dialect, names);
 		StratificationTableFactory tableFactory = new StratificationTableFactory(formBase, dialect, names);
@@ -72,8 +75,12 @@ public final class FormSqlTranslator {
 			case ResolvedFormMode.EntityDate entityDate -> tableFactory.createAbsoluteStratificationTable(entityDate.resolutions(), false);
 		};
 
-		List<QueryStep> features = query.features().stream()
-				.map(feature -> translator.translate(feature, dialect, names, Optional.of(stratification)).step())
+		// A multi-feature join blocks output dates. Individual selects still request their own event dates.
+		final boolean retainDates = requirement == ValidityDateRequirement.PACKED
+				&& query.features().size() == 1 && query.features().getFirst().includeValidityDate();
+		final List<QueryStep> features = query.features().stream()
+				.map(feature -> translator.translate(feature, dialect, names, Optional.of(stratification),
+						ValidityDateRequirement.forOutput(retainDates)).step())
 				.toList();
 		if (features.isEmpty()) {
 			throw new IllegalArgumentException("A form must contain at least one feature query");
@@ -87,7 +94,7 @@ public final class FormSqlTranslator {
 				names
 		);
 		return createFinalStep(
-				query.mode(), stratification, joinedFeatures, names.reusableStepName("form_result"), reusable);
+				query.mode(), stratification, joinedFeatures, names.reusableStepName("form_result"), reusable, retainDates);
 	}
 
 	private static QueryStep createFormBase(
@@ -193,13 +200,15 @@ public final class FormSqlTranslator {
 			QueryStep stratification,
 			QueryStep joinedFeatures,
 			String cteName,
-			boolean reusable
+			boolean reusable,
+			boolean retainDates
 	) {
 		if (stratification.getSelects().getStratificationDate().isEmpty()
 				|| joinedFeatures.getSelects().getStratificationDate().isEmpty()) {
 			throw new IllegalArgumentException("Form stratification and features must contain stratification dates");
 		}
-		Selects featureSelects = joinedFeatures.getQualifiedSelects();
+		final Selects featureSelects = retainDates
+				? joinedFeatures.getQualifiedSelects() : joinedFeatures.getQualifiedSelects().blockValidityDate();
 		Selects stratificationSelects = stratification.getQualifiedSelects();
 		List<QueryStep> inputs = List.of(stratification, joinedFeatures);
 		TableLike<Record> joined = QueryStepJoiner.join(inputs, JoinMode.LEFT);

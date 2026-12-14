@@ -49,7 +49,7 @@ class FormSqlTranslatorTest {
 	@Test
 	void shouldCompileAnAbsoluteFormThroughTheConnectorPipeline() {
 		ResolvedFormQuery form = new ResolvedFormQuery(
-				new ResolvedQuerySource.Standard(new ResolvedQuery(ENTITY_SCHEMA, new AllEntitiesNode(), false, List.of())),
+				new ResolvedQuerySource.Standard(datedQuery("prerequisite", false)),
 				List.of(feature()),
 				new ResolvedFormMode.Absolute(
 						new DateRange(Optional.of(LocalDate.of(2020, 1, 1)), Optional.of(LocalDate.of(2020, 12, 31))),
@@ -65,6 +65,9 @@ class FormSqlTranslatorTest {
 				.translate(form, new HanaTranslatorDialect());
 
 		assertTrue(compiled.sql().contains("full_stratification"), compiled.sql());
+		assertTrue(compiled.sql().contains("\"event_date\" is not null"), compiled.sql());
+		assertFalse(compiled.sql().contains("interval_complete"), compiled.sql());
+		assertFalse(compiled.sql().contains("join_branches"), compiled.sql());
 		assertTrue(compiled.sql().contains("left outer join"), compiled.sql());
 		assertEquals(List.of("entity-id", "resolution", "index", "range", "feature"),
 				compiled.columns().stream().map(TranslatedColumn::outputId).toList());
@@ -101,6 +104,11 @@ class FormSqlTranslatorTest {
 		TranslatedQuery entityDateCompiled = compiler.translate(entityDate, dialect);
 		String entityDateSql = entityDateCompiled.sql().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
 
+		for (final String sql : List.of(relativeCompiled.sql(), entityDateCompiled.sql())) {
+			assertTrue(sql.contains("prerequisite_claims-0-interval_complete"), sql);
+			assertFalse(sql.contains("feature_claims-1-interval_complete"), sql);
+			assertFalse(sql.contains("outcome_claims-2-interval_complete"), sql);
+		}
 		assertTrue(relativeCompiled.sql().contains("index_selector"), relativeCompiled.sql());
 		assertTrue(relativeCompiled.sql().contains("\"scope\""), relativeCompiled.sql());
 		assertTrue(entityDateSql.contains("greatest(to_date('2020-01-01', 'yyyy-mm-dd')"), entityDateCompiled.sql());
@@ -173,6 +181,8 @@ class FormSqlTranslatorTest {
 		final String rank = sql.substring(sql.lastIndexOf("row_number() over (partition by"));
 		assertTrue(rank.contains("\"resolution\""), rank);
 		assertTrue(rank.contains("\"index\""), rank);
+		assertTrue(rank.contains("\"event_date\""), rank);
+		assertFalse(sql.contains("interval_complete"), sql);
 	}
 
 	private static ResolvedQuery feature() {

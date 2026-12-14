@@ -1,6 +1,7 @@
 package com.bakdata.conquery.sql.translate.ir;
 
 import java.util.List;
+import java.util.function.Function;
 
 import lombok.Builder;
 import lombok.Singular;
@@ -20,9 +21,9 @@ public class WhereClauses {
 	@Singular
 	List<Condition> eventFilters;
 
-	/** Filters evaluated after aggregation expressions have been calculated for an entity group. */
+	/** Bind to the actual input CTE once all optional aggregation branches are known. */
 	@Singular
-	List<Condition> groupFilters;
+	List<Function<String, Condition>> groupFilters;
 
 	public static WhereClauses empty() {
 		return WhereClauses.builder().build();

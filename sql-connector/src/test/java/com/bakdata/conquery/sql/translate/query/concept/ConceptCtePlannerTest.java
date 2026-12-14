@@ -25,6 +25,7 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
+import com.bakdata.conquery.sql.translate.query.ValidityDateRequirement;
 import org.jooq.Field;
 import org.junit.jupiter.api.Test;
 
@@ -37,7 +38,7 @@ class ConceptCtePlannerTest {
 
 	@Test
 	void shouldPlanMandatoryConnectorStepsWithoutIntervalPacking() {
-		ConnectorCtePlan plan = planConnector(false, false, false, false);
+		ConnectorCtePlan plan = planConnector(false, ValidityDateRequirement.PREDICATE_ONLY);
 
 		assertFalse(plan.withIntervalPacking());
 		assertTrue(plan.tables().isRequiredStep(PREPROCESSING));
@@ -48,7 +49,7 @@ class ConceptCtePlannerTest {
 
 	@Test
 	void shouldPlanConnectorIntervalPackingForAggregatedEventDates() {
-		ConnectorCtePlan plan = planConnector(true, false, false, false);
+		ConnectorCtePlan plan = planConnector(true, ValidityDateRequirement.PREDICATE_ONLY);
 
 		assertTrue(plan.withIntervalPacking());
 		assertTrue(plan.tables().isRequiredStep(PREVIOUS_END));
@@ -60,7 +61,7 @@ class ConceptCtePlannerTest {
 
 	@Test
 	void shouldPlanConnectorIntervalSelectsForBlockedDateAggregation() {
-		ConnectorCtePlan plan = planConnector(false, true, false, false);
+		ConnectorCtePlan plan = planConnector(false, ValidityDateRequirement.PACKED);
 
 		assertTrue(plan.withIntervalPacking());
 		assertTrue(plan.tables().isRequiredStep(INTERVAL_PACKING_SELECTS));
@@ -68,11 +69,11 @@ class ConceptCtePlannerTest {
 	}
 
 	@Test
-	void shouldPlanIntervalPackingWithoutConnectorSelectBranchForConceptEventDateSelects() {
-		ConnectorCtePlan plan = planConnector(false, false, true, false);
+	void shouldUseEventDatesForOrderingWithoutPacking() {
+		final ConnectorCtePlan plan = planConnector(false, ValidityDateRequirement.EVENT);
 
-		assertTrue(plan.withIntervalPacking());
-		assertTrue(plan.tables().isRequiredStep(INTERVAL_COMPLETE));
+		assertFalse(plan.withIntervalPacking());
+		assertFalse(plan.tables().isRequiredStep(INTERVAL_COMPLETE));
 		assertFalse(plan.tables().isRequiredStep(INTERVAL_PACKING_SELECTS));
 	}
 
@@ -82,8 +83,7 @@ class ConceptCtePlannerTest {
 				SqlTable.of("events", "catalog", "events"),
 				"connector",
 				false,
-				false,
-				false,
+				ValidityDateRequirement.PREDICATE_ONLY,
 				new TestDialect(false),
 				new SqlNameGenerator(128)
 		);
@@ -140,21 +140,9 @@ class ConceptCtePlannerTest {
 		);
 	}
 
-	private static ConnectorCtePlan planConnector(
-			boolean aggregateEventDates,
-			boolean connectorEventDateSelectsPresent,
-			boolean conceptEventDateSelectsPresent,
-			boolean singleColumnRanges
-	) {
+	private static ConnectorCtePlan planConnector(boolean mergeDates, ValidityDateRequirement localRequirement) {
 		return ConceptCtePlanner.planConnector(
-				"events",
-				"connector",
-				aggregateEventDates,
-				connectorEventDateSelectsPresent,
-				conceptEventDateSelectsPresent,
-				new TestDialect(singleColumnRanges),
-				new SqlNameGenerator(128)
-		);
+				"events", "connector", mergeDates, localRequirement, new TestDialect(false), new SqlNameGenerator(128));
 	}
 
 	private static QueryStep queryStep(boolean withValidityDate) {

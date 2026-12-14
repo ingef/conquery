@@ -22,6 +22,7 @@ import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
+import com.bakdata.conquery.sql.translate.query.ValidityDateRequirement;
 import com.bakdata.conquery.sql.translate.rendering.QueryStepRenderer;
 import org.jooq.Condition;
 import org.jooq.DSLContext;
@@ -42,7 +43,7 @@ public final class TableExportSqlTranslator {
 
 	public TranslatedQuery translate(ResolvedTableExportQuery query, TranslatorDialect dialect) {
 		SqlNameGenerator names = new SqlNameGenerator(dialect.getNameMaxLength());
-		QueryStep union = translateStep(query, dialect, names, new ResolvedQuerySourceStepTranslator(), false);
+		QueryStep union = translateStep(query, dialect, names, new ResolvedQuerySourceStepTranslator(), false, ValidityDateRequirement.PACKED);
 		Select<Record> rendered = renderer.toSelectQuery(union, dialect);
 		return new TranslatedQuery(rendered.getSQL(ParamType.INLINED), TranslatedColumnUtil.create(
 				query.prerequisite().entitySchema(), query.resultColumns(), rendered.getSelect()));
@@ -53,14 +54,15 @@ public final class TableExportSqlTranslator {
 			TranslatorDialect dialect,
 			SqlNameGenerator names,
 			ResolvedQuerySourceStepTranslator sourceTranslator,
-			boolean reusable
+			boolean reusable,
+			ValidityDateRequirement requirement
 	) {
 		QueryStep prerequisite = extractIds(
-				sourceTranslator.translate(query.prerequisite(), dialect, names), names);
+				sourceTranslator.translate(query.prerequisite(), dialect, names, ValidityDateRequirement.PREDICATE_ONLY), names);
 		ResolvedTableExportFilterConverter filterConverter = new ResolvedTableExportFilterConverter();
 		List<QueryStep> tables = query.tables().stream()
 				.map(table -> translateTable(
-						table, query, prerequisite, dialect, names, filterConverter, reusable)).toList();
+						table, query, prerequisite, dialect, names, filterConverter, reusable, requirement)).toList();
 		return QueryStep.createUnionAllStep(
 				tables, names.reusableStepName("table_export_result"), List.of(prerequisite), false);
 	}
@@ -80,7 +82,8 @@ public final class TableExportSqlTranslator {
 
 	private static QueryStep translateTable(ResolvedExportTable value, ResolvedTableExportQuery query,
 									 QueryStep prerequisite, TranslatorDialect dialect, SqlNameGenerator names,
-									 ResolvedTableExportFilterConverter filterConverter, boolean reusable) {
+									 ResolvedTableExportFilterConverter filterConverter, boolean reusable,
+									 ValidityDateRequirement requirement) {
 		SqlIdColumns ids = new SqlIdColumns(SchemaSql.field(value.primaryId(), String.class));
 		ColumnDateRange validity = validityDate(value.validityDate(), dialect);
 		String cteName = names.legacyConceptConnectorName(value.conceptName(), value.connectorName());
@@ -97,7 +100,8 @@ public final class TableExportSqlTranslator {
 		Selects selects = reusable
 				? Selects.builder()
 					.ids(ids)
-					.validityDate(Optional.of(validity.asValidityDateRange(cteName)))
+					.validityDate(requirement == ValidityDateRequirement.PACKED
+							? Optional.of(validity.asValidityDateRange(cteName)) : Optional.empty())
 					.build()
 				: Selects.builder().ids(ids).validityDate(Optional.of(validity)).sqlSelects(output).build();
 		Table<Record> source = SchemaSql.table(value.table());

@@ -318,10 +318,11 @@ class ResolvedFilterConverterTest {
 		assertEquals(1, filters.getWhereClauses().getGroupFilters().size());
 		assertTrue(filters.getWhereClauses().getPreprocessingConditions().isEmpty());
 		assertTrue(filters.getWhereClauses().getEventFilters().isEmpty());
-		final Field<Integer> joinedValue = field(name(CONTEXT.tables().cteName(ConceptCteStep.JOIN_BRANCHES), output.getName()), Integer.class);
+		final String source = CONTEXT.tables().cteName(ConceptCteStep.JOIN_BRANCHES);
+		final Field<Integer> joinedValue = field(name(source, output.getName()), Integer.class);
 		final DSLContext renderer = DSL.using(SQLDialect.DEFAULT);
 		assertEquals(renderer.renderInlined(predicate.apply(joinedValue)),
-				renderer.renderInlined(filters.getWhereClauses().getGroupFilters().getFirst()));
+				renderer.renderInlined(filters.getWhereClauses().getGroupFilters().getFirst().apply(source)));
 	}
 
 	private static void assertEmptySelects(ConnectorSqlSelects selects) {

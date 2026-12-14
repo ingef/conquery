@@ -55,17 +55,20 @@ final class ResolvedConceptTranslator {
 
 	static QueryStep translate(ConceptNode concept, EntitySchema entitySchema, TranslatorDialect dialect,
 							   SqlNameGenerator names, boolean negate, Optional<DateRange> restriction,
-							   Optional<QueryStep> stratificationTable) {
-		ResolvedSelectConverter selectConverter = new ResolvedSelectConverter();
+							   Optional<QueryStep> stratificationTable, ValidityDateRequirement requirement) {
+		final boolean returnDates = requirement == ValidityDateRequirement.PACKED && concept.dateAction() != DateAggregationAction.BLOCK;
+		final boolean conceptDateSelects = ValidityDateRequirement.forSelects(concept.selects()) == ValidityDateRequirement.PACKED;
+		final boolean mergeDates = returnDates || conceptDateSelects;
+		final ResolvedSelectConverter selectConverter = new ResolvedSelectConverter();
 		List<ConnectorCompilation> connectors = concept.connectors().stream()
-				.map(connector -> translateConnector(concept, connector, dialect, names, restriction, selectConverter, stratificationTable))
+				.map(connector -> translateConnector(concept, connector, dialect, names, restriction, selectConverter, stratificationTable, mergeDates))
 				.flatMap(Optional::stream)
 				.toList();
 		QueryStep joined = LogicalQueryStepTranslator.translate(
 				connectors.stream().map(ConnectorCompilation::step).toList(), JoinMode.FULL_OUTER,
-				DateAggregationAction.MERGE, false, entitySchema, dialect, names);
+				mergeDates ? DateAggregationAction.MERGE : DateAggregationAction.BLOCK, false, entitySchema, dialect, names);
 		SqlTables tables = ConceptCtePlanner.planConcept(joined, names.conceptName(concept),
-				concept.selects().stream().anyMatch(ResolvedConceptTranslator::isEventDateSelect), dialect, names);
+				conceptDateSelects, dialect, names);
 		Selects joinedSelects = joined.getQualifiedSelects();
 		List<ConceptSqlSelects> selects = concept.selects().stream()
 				.map(select -> selectConverter.conceptSelect(select, new SelectConversionContext(
@@ -73,20 +76,18 @@ final class ResolvedConceptTranslator {
 						names.selectName(select), Map.of(), conceptValueSources(select, connectors))))
 				.toList();
 		return ConceptCteTranslator.translateConcept(new ConceptCteInput(
-				joined, selects, tables, negate, concept.dateAction() == DateAggregationAction.BLOCK
+				joined, selects, tables, negate, !returnDates
 		));
 	}
 
 	private static Optional<ConnectorCompilation> translateConnector(ConceptNode concept, ResolvedConnector connector,
 																	 TranslatorDialect dialect, SqlNameGenerator names,
 																	 Optional<DateRange> restriction, ResolvedSelectConverter selectConverter,
-																	 Optional<QueryStep> stratificationTable) {
-		String connectorName = names.conceptConnectorName(concept, connector);
-		boolean connectorEventDateSelectsPresent = connector.selects().stream().anyMatch(ResolvedConceptTranslator::isEventDateSelect);
-		boolean conceptEventDateSelectsPresent = concept.selects().stream().anyMatch(ResolvedConceptTranslator::isEventDateSelect);
-		ConnectorCtePlan plan = ConceptCtePlanner.planConnector(connector.table(), connectorName,
-				concept.dateAction() != DateAggregationAction.BLOCK,
-				connectorEventDateSelectsPresent, conceptEventDateSelectsPresent, dialect, names);
+																	 Optional<QueryStep> stratificationTable, boolean mergeDates) {
+		final String connectorName = names.conceptConnectorName(concept, connector);
+		final ValidityDateRequirement localRequirement = ValidityDateRequirement.forSelects(connector.selects());
+		final ConnectorCtePlan plan = ConceptCtePlanner.planConnector(connector.table(), connectorName,
+				mergeDates, localRequirement, dialect, names);
 		SqlIdColumns ids = connector.secondaryId()
 				.map(secondary -> new SqlIdColumns(SchemaSql.field(connector.primaryId(), String.class),
 						SchemaSql.field(secondary, String.class)))
@@ -99,7 +100,9 @@ final class ResolvedConceptTranslator {
 				.flatMap(table -> table.getQualifiedSelects().getStratificationDate());
 		final ConnectorAggregationPlan aggregations = new ConnectorAggregationPlan(dialect, names, plan.tables(), operationIds, stratificationDate);
 		ColumnDateRange validityDate = validityDate(connector.validityDate(), restriction, dialect);
-		List<SqlFilters> filters = new ArrayList<>();
+		final Optional<ColumnDateRange> eventDate = localRequirement == ValidityDateRequirement.PREDICATE_ONLY
+				? Optional.empty() : Optional.of(validityDate);
+		final List<SqlFilters> filters = new ArrayList<>();
 		ResolvedFilterConverter filterConverter = new ResolvedFilterConverter();
 		FilterConversionContext filterContext = new FilterConversionContext(
 				dialect, names, plan.tables(), operationIds, stratificationDate);
@@ -137,13 +140,11 @@ final class ResolvedConceptTranslator {
 			final BuiltInSelects.ConceptValues connectorValues = new BuiltInSelects.ConceptValues(
 					values.name(), List.of(column), values.asIds());
 			selects.add(selectConverter.convert(connectorValues,
-					selectContext(dialect, names, plan, operationIds, validityDate, stratificationDate, connectorName,
-							alias, sources)));
+					selectContext(dialect, names, plan, operationIds, eventDate, stratificationDate, alias, sources)));
 		}
 		for (ResolvedSelect select : connector.selects()) {
-			selects.add(selectConverter.convert(select, selectContext(dialect, names, plan, operationIds, validityDate,
-					stratificationDate,
-					connectorName, names.selectName(select)), aggregations));
+			selects.add(selectConverter.convert(select, selectContext(dialect, names, plan, operationIds, eventDate,
+					stratificationDate, names.selectName(select), List.of()), aggregations));
 		}
 		org.jooq.Table<org.jooq.Record> sourceTable = connector.conceptIdMapping()
 				.map(mapping -> mapping.selectedConcepts(plan.sourceTable(), dialect))
@@ -206,20 +207,14 @@ final class ResolvedConceptTranslator {
 		}).toList();
 	}
 
-	private static SelectConversionContext selectContext(TranslatorDialect dialect, SqlNameGenerator names,
-														 ConnectorCtePlan plan, SqlIdColumns ids, ColumnDateRange validityDate,
-														 Optional<ColumnDateRange> stratificationDate, String connectorName, String alias) {
+	private static SelectConversionContext selectContext(
+			TranslatorDialect dialect, SqlNameGenerator names, ConnectorCtePlan plan, SqlIdColumns ids,
+			Optional<ColumnDateRange> eventDate, Optional<ColumnDateRange> stratificationDate, String alias,
+			List<SelectConversionContext.ConceptColumnSource> conceptColumnSources
+	) {
 		return new SelectConversionContext(dialect, names, plan.tables(), ids,
-				Optional.of(validityDate.asValidityDateRange(connectorName)), stratificationDate, alias, Map.of(), List.of(), Optional.of(validityDate));
-	}
-
-	private static SelectConversionContext selectContext(TranslatorDialect dialect, SqlNameGenerator names,
-														 ConnectorCtePlan plan, SqlIdColumns ids, ColumnDateRange validityDate,
-														 Optional<ColumnDateRange> stratificationDate, String connectorName, String alias,
-														 List<SelectConversionContext.ConceptColumnSource> conceptColumnSources) {
-		return new SelectConversionContext(dialect, names, plan.tables(), ids,
-				Optional.of(validityDate.asValidityDateRange(connectorName)), stratificationDate, alias, Map.of(),
-				conceptColumnSources, Optional.of(validityDate));
+				eventDate.map(date -> date.asValidityDateRange(plan.connectorName())), stratificationDate, alias, Map.of(),
+				conceptColumnSources, eventDate);
 	}
 
 	private static ColumnDateRange validityDate(ResolvedValidityDate value, Optional<DateRange> restriction,
@@ -250,12 +245,6 @@ final class ResolvedConceptTranslator {
 					Optional.of(SchemaSql.field(range.start(), Object.class).isNotNull()
 							.or(SchemaSql.field(range.end(), Object.class).isNotNull()));
 		};
-	}
-
-	private static boolean isEventDateSelect(ResolvedSelect select) {
-		return select instanceof BuiltInSelects.EventDateUnion
-				|| select instanceof BuiltInSelects.EventDurationSum
-				|| select instanceof BuiltInSelects.Quarter;
 	}
 
 	private record ConnectorCompilation(

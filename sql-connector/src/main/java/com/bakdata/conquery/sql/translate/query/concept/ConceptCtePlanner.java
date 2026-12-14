@@ -16,6 +16,7 @@ import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
+import com.bakdata.conquery.sql.translate.query.ValidityDateRequirement;
 import com.bakdata.conquery.sql.translate.query.interval.IntervalPackingCteStep;
 import lombok.experimental.UtilityClass;
 import org.jooq.Record;
@@ -30,9 +31,8 @@ public class ConceptCtePlanner {
 	public ConnectorCtePlan planConnector(
 			String rootTable,
 			String connectorName,
-			boolean aggregateEventDates,
-			boolean connectorEventDateSelectsPresent,
-			boolean conceptEventDateSelectsPresent,
+			boolean mergeDates,
+			ValidityDateRequirement localRequirement,
 			TranslatorDialect dialect,
 			SqlNameGenerator nameGenerator
 	) {
@@ -40,9 +40,8 @@ public class ConceptCtePlanner {
 				DSL.table(DSL.name(rootTable)),
 				rootTable,
 				connectorName,
-				aggregateEventDates,
-				connectorEventDateSelectsPresent,
-				conceptEventDateSelectsPresent,
+				mergeDates,
+				localRequirement,
 				dialect,
 				nameGenerator
 		);
@@ -52,20 +51,18 @@ public class ConceptCtePlanner {
 	public ConnectorCtePlan planConnector(
 			SqlTable sourceTable,
 			String connectorName,
-			boolean aggregateEventDates,
-			boolean connectorEventDateSelectsPresent,
-			boolean conceptEventDateSelectsPresent,
+			boolean mergeDates,
+			ValidityDateRequirement localRequirement,
 			TranslatorDialect dialect,
 			SqlNameGenerator nameGenerator
 	) {
-		String rootQualifier = sourceTable.physicalName().last();
+		final String rootQualifier = sourceTable.physicalName().last();
 		return planConnector(
 				SchemaSql.table(sourceTable),
 				rootQualifier,
 				connectorName,
-				aggregateEventDates,
-				connectorEventDateSelectsPresent,
-				conceptEventDateSelectsPresent,
+				mergeDates,
+				localRequirement,
 				dialect,
 				nameGenerator
 		);
@@ -75,17 +72,14 @@ public class ConceptCtePlanner {
 			Table<Record> sourceTable,
 			String rootQualifier,
 			String connectorName,
-			boolean aggregateEventDates,
-			boolean connectorEventDateSelectsPresent,
-			boolean conceptEventDateSelectsPresent,
+			boolean mergeDates,
+			ValidityDateRequirement localRequirement,
 			TranslatorDialect dialect,
 			SqlNameGenerator nameGenerator
 	) {
-		Map<CteStep, CteStep> mappings = CteStep.getDefaultPredecessorMap(ConceptCteStep.MANDATORY_STEPS);
-		boolean withIntervalPacking = aggregateEventDates
-				|| connectorEventDateSelectsPresent
-				|| conceptEventDateSelectsPresent;
-		if (!withIntervalPacking) {
+		final Map<CteStep, CteStep> mappings = CteStep.getDefaultPredecessorMap(ConceptCteStep.MANDATORY_STEPS);
+		final boolean packedSelects = localRequirement == ValidityDateRequirement.PACKED;
+		if (!mergeDates && !packedSelects) {
 			return new ConnectorCtePlan(
 					connectorName,
 					sourceTable,
@@ -95,11 +89,11 @@ public class ConceptCtePlanner {
 		}
 
 		mappings.putAll(IntervalPackingCteStep.getMappings(PREPROCESSING, dialect));
-		if (connectorEventDateSelectsPresent) {
+		if (packedSelects) {
 			addIntervalSelectMappings(mappings, INTERVAL_COMPLETE, dialect);
 		}
 
-		SqlTables tables = createTables(rootQualifier, connectorName, mappings, nameGenerator);
+		final SqlTables tables = createTables(rootQualifier, connectorName, mappings, nameGenerator);
 		return new ConnectorCtePlan(connectorName, sourceTable, tables, true);
 	}
 
