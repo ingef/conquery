@@ -166,7 +166,7 @@ public class PreviewConfig {
 
 		final ResultType resultType = select.getResultType();
 		return resultType == ResultType.Primitive.STRING
-			   || (resultType instanceof ResultType.ListT<?> listType && listType.getElementType() == ResultType.Primitive.STRING);
+			   || (resultType instanceof ResultType.ListT listType && listType.getElementType() == ResultType.Primitive.STRING);
 	}
 
 
