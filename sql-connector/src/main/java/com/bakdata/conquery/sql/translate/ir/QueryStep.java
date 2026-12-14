@@ -3,7 +3,6 @@ package com.bakdata.conquery.sql.translate.ir;
 import java.util.Collections;
 import java.util.List;
 
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.Builder;
 import lombok.Singular;
 import lombok.Value;
@@ -75,9 +74,15 @@ public class QueryStep {
 		return DSL.table(DSL.name(fromTableName));
 	}
 
-	public QueryStep addSqlSelect(SqlSelect sqlSelect) {
-		Selects withAdditionalSelect = this.selects.toBuilder().sqlSelect(sqlSelect).build();
-		return this.toBuilder().selects(withAdditionalSelect).build();
+	/** UNION branches must project the same columns, even for a single-child logical node. */
+	public QueryStep addExistence(String alias) {
+		final Selects extended = selects.toBuilder()
+				.field(DSL.inline(1).as(alias))
+				.existenceAlias(alias)
+				.build();
+		return toBuilder().selects(extended)
+				.union(union.stream().map(branch -> branch.addExistence(alias)).toList())
+				.build();
 	}
 
 	/**

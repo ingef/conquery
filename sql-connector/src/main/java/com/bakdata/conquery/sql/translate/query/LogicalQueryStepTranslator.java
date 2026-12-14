@@ -7,7 +7,6 @@ import com.bakdata.conquery.sql.model.schema.EntitySchema;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.JoinMode;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
-import com.bakdata.conquery.sql.translate.ir.select.ExistsSqlSelect;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import lombok.experimental.UtilityClass;
 
@@ -24,7 +23,7 @@ public final class LogicalQueryStepTranslator {
 			TranslatorDialect translatorDialect,
 			SqlNameGenerator nameGenerator
 	) {
-		QueryStep joined = QueryStepComposer.joinSteps(
+		final QueryStep joined = QueryStepComposer.joinSteps(
 				childSteps,
 				joinMode,
 				dateAggregationAction,
@@ -35,6 +34,9 @@ public final class LogicalQueryStepTranslator {
 		if (!createExists) {
 			return joined;
 		}
-		return joined.addSqlSelect(ExistsSqlSelect.withAlias(joined.getCteName()));
+		// Single-child logical nodes share their child's CTE, but each requested result needs its own alias.
+		final String alias = joined.getSelects().getFields().stream().anyMatch(field -> field.getName().equals(joined.getCteName()))
+				? nameGenerator.joinedNodeName(joinMode) : joined.getCteName();
+		return joined.addExistence(alias);
 	}
 }

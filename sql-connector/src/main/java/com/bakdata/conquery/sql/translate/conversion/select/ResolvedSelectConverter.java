@@ -3,6 +3,7 @@ package com.bakdata.conquery.sql.translate.conversion.select;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.operation.ResolvedSelect;
@@ -12,16 +13,12 @@ import com.bakdata.conquery.sql.translate.conversion.aggregation.AggregationConv
 import com.bakdata.conquery.sql.translate.conversion.aggregation.ConnectorAggregationPlan;
 import com.bakdata.conquery.sql.translate.conversion.aggregation.DaterangeSelectUtil;
 import com.bakdata.conquery.sql.translate.conversion.aggregation.ResolvedAggregationConverter;
-import com.bakdata.conquery.sql.translate.ir.select.AliasedColumnSqlSelect;
-import com.bakdata.conquery.sql.translate.ir.select.ExistsSqlSelect;
-import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.query.concept.CommonAggregationSelect;
-import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptSqlSelects;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
 import org.jooq.Field;
+import org.jooq.impl.DSL;
 
 /** Dispatches resolved output operations to their SQL helpers. */
 public final class ResolvedSelectConverter {
@@ -37,13 +34,15 @@ public final class ResolvedSelectConverter {
 				converter(BuiltInSelects.Values.class, ResolvedSelectConverter::values),
 				converter(BuiltInSelects.ConceptValues.class, new ConceptColumnSelectConverter()::connectorSelect),
 				converter(BuiltInSelects.DateUnion.class, (select, context) -> DaterangeSelectUtil.createForSelect(select.dates(),
-						(dates, alias, dialect) -> new FieldWrapper<>(dialect.aggregateDateRanges(dates.getStart(), dates.getEnd()).as(alias)), context)),
+						(dates, alias, dialect) -> dialect.aggregateDateRanges(dates.getStart(), dates.getEnd()).as(alias), context)),
 				converter(BuiltInSelects.DateDistance.class, DateDistanceSqlAggregator::connectorSelect),
 				converter(BuiltInSelects.EventDateUnion.class, new EventDateUnionSelectConverter()::connectorSelect),
 				converter(BuiltInSelects.EventDurationSum.class, new EventDurationSumSelectConverter()::connectorSelect),
 				converter(BuiltInSelects.Quarter.class, QuarterSelectConverter::connectorSelect),
 				converter(BuiltInSelects.Aggregation.class, ResolvedSelectConverter::aggregation),
-				converter(BuiltInSelects.Exists.class, (select, context) -> ConnectorSqlSelects.builder().finalSelect(ExistsSqlSelect.withAlias(context.alias())).build())
+				converter(BuiltInSelects.Exists.class, (select, context) -> ConnectorSqlSelects.builder()
+						.finalSelect(source -> DSL.inline(1).as(context.alias()))
+						.existenceAlias(context.alias()).build())
 		));
 		converters.addAll(extensions);
 		dispatcher = new ConversionDispatcher<>(converters);
@@ -76,7 +75,8 @@ public final class ResolvedSelectConverter {
 			return QuarterSelectConverter.conceptSelect(quarter, context);
 		}
 		if (select instanceof BuiltInSelects.Exists) {
-			return ConceptSqlSelects.builder().finalSelect(ExistsSqlSelect.withAlias(context.alias())).build();
+			return ConceptSqlSelects.builder().finalSelect(DSL.inline(1).as(context.alias()))
+					.existenceAlias(context.alias()).build();
 		}
 		throw new IllegalStateException("No concept select converter found for " + select);
 	}
@@ -98,10 +98,11 @@ public final class ResolvedSelectConverter {
 		return result.finalSelect(aggregationProjection(aggregation, context)).build();
 	}
 
-	private static SingleColumnSqlSelect aggregationProjection(CommonAggregationSelect<?> aggregation, SelectConversionContext context) {
-		final String predecessor = context.tables().getPredecessor(ConceptCteStep.AGGREGATION_FILTER);
-		final ExtractingSqlSelect<?> source = aggregation.getGroupBy().qualify(predecessor);
-		return source.column().equals(context.alias()) ? source : new AliasedColumnSqlSelect<>(source, context.alias());
+	private static Function<String, Field<?>> aggregationProjection(CommonAggregationSelect<?> aggregation, SelectConversionContext context) {
+		return predecessor -> {
+			final Field<?> source = QualifyingUtil.qualify(aggregation.getGroupBy(), predecessor);
+			return source.getName().equals(context.alias()) ? source : source.as(context.alias());
+		};
 	}
 
 	private static <I extends ResolvedSelect> Converter<I, ConnectorSqlSelects, SelectConversionContext> converter(

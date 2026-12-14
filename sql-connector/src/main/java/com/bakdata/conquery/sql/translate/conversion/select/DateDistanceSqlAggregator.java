@@ -8,9 +8,9 @@ import java.util.Optional;
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
 import lombok.experimental.UtilityClass;
@@ -41,14 +41,14 @@ public class DateDistanceSqlAggregator {
 	}
 
 	private static ConnectorSqlSelects selects(Field<Integer> dateDistanceCalculation, SelectConversionContext context) {
-		String alias = context.alias();
-		FieldWrapper<Integer> dateDistanceSelect = new FieldWrapper<>(dateDistanceCalculation.as(alias));
-		Field<Integer> qualifiedDateDistance = dateDistanceSelect.qualify(context.tables().getPredecessor(ConceptCteStep.AGGREGATION_SELECT)).select();
-		FieldWrapper<Integer> minDateDistance = new FieldWrapper<>(DSL.min(qualifiedDateDistance).as(alias));
+		final String alias = context.alias();
+		final Field<Integer> dateDistanceSelect = dateDistanceCalculation.as(alias);
+		final Field<Integer> qualifiedDateDistance = QualifyingUtil.qualify(dateDistanceSelect, context.tables().getPredecessor(ConceptCteStep.AGGREGATION_SELECT));
+		final Field<Integer> minDateDistance = DSL.min(qualifiedDateDistance).as(alias);
 		return ConnectorSqlSelects.builder()
 				.preprocessingSelect(dateDistanceSelect)
 				.aggregationSelect(minDateDistance)
-				.finalSelect(minDateDistance.qualify(context.tables().getPredecessor(ConceptCteStep.AGGREGATION_FILTER)))
+				.finalSelect(source -> QualifyingUtil.qualify(minDateDistance, source))
 				.build();
 	}
 }

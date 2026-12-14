@@ -23,7 +23,6 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.QueryStepComposer;
 import com.bakdata.conquery.sql.translate.query.QueryStepJoiner;
@@ -235,9 +234,9 @@ public final class FormSqlTranslator {
 			Field<String> scope = when(index.isNull().or(index.lessThan(0)), inline("FEATURE"))
 					.otherwise(inline("OUTCOME"))
 					.as(SharedAliases.OBSERVATION_SCOPE.getAlias());
-			selects.sqlSelect(new FieldWrapper<>(scope));
+			selects.field(scope);
 		}
-		selects.sqlSelects(featureSelects.getSqlSelects());
+		selects.fields(featureSelects.getFields()).existenceAliases(featureSelects.getExistenceAliases());
 		return QueryStep.builder()
 				.cteName(cteName)
 				.projectionMode(ProjectionMode.AGGREGATED)

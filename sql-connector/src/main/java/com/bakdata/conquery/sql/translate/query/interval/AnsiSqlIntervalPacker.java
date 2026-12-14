@@ -12,8 +12,6 @@ import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.experimental.UtilityClass;
 import org.jooq.Field;
 import org.jooq.impl.DSL;
@@ -52,8 +50,8 @@ public class AnsiSqlIntervalPacker {
 											  .andPreceding(1))
 									 .as(PREVIOUS_END_FIELD_NAME);
 
-		List<SqlSelect> qualifiedSelects = new ArrayList<>(QualifyingUtil.qualify(context.getCarryThroughSelects(), sourceTableName));
-		qualifiedSelects.add(new FieldWrapper<>(previousEnd, daterange.getStart().getName(), daterange.getEnd().getName()));
+		final List<Field<?>> qualifiedSelects = new ArrayList<>(QualifyingUtil.qualify(context.getCarryThroughSelects(), sourceTableName));
+		qualifiedSelects.add(previousEnd);
 
 		Selects previousEndSelects = buildSelects(ids, daterange, qualifiedSelects, aggregationMode);
 
@@ -82,8 +80,8 @@ public class AnsiSqlIntervalPacker {
 							.rowsUnboundedPreceding())
 				   .as(RANGE_INDEX_FIELD_NAME);
 
-		List<SqlSelect> qualifiedSelects = new ArrayList<>(QualifyingUtil.qualify(context.getCarryThroughSelects(), previousEndCteName));
-		qualifiedSelects.add(new FieldWrapper<>(rangeIndex));
+		final List<Field<?>> qualifiedSelects = new ArrayList<>(QualifyingUtil.qualify(context.getCarryThroughSelects(), previousEndCteName));
+		qualifiedSelects.add(rangeIndex);
 
 		Selects rangeIndexSelects = buildSelects(ids, daterange, qualifiedSelects, aggregationMode);
 
@@ -107,14 +105,14 @@ public class AnsiSqlIntervalPacker {
 		ColumnDateRange minMax = ColumnDateRange.of(rangeStart, rangeEnd);
 		Field<BigDecimal> rangeIndex = DSL.field(DSL.name(rangeIndexCteName, RANGE_INDEX_FIELD_NAME), BigDecimal.class);
 
-		List<SqlSelect> qualifiedSelects = QualifyingUtil.qualify(context.getCarryThroughSelects(), rangeIndexCteName);
+		final List<Field<?>> qualifiedSelects = QualifyingUtil.qualify(context.getCarryThroughSelects(), rangeIndexCteName);
 		Selects intervalCompleteSelects = buildSelects(ids, minMax, qualifiedSelects, aggregationMode);
 
 		// we group range start and end by range index
-		List<Field<?>> groupBySelects = new ArrayList<>();
+		final List<Field<?>> groupBySelects = new ArrayList<>();
 		groupBySelects.addAll(ids.toFields());
 		groupBySelects.add(rangeIndex);
-		qualifiedSelects.stream().flatMap(sqlSelect -> sqlSelect.toFields().stream()).forEach(groupBySelects::add);
+		groupBySelects.addAll(qualifiedSelects);
 
 		return QueryStep.builder()
 						.cteName(context.getTables().cteName(IntervalPackingCteStep.INTERVAL_COMPLETE))
@@ -128,17 +126,17 @@ public class AnsiSqlIntervalPacker {
 	private static Selects buildSelects(
 			SqlIdColumns ids,
 			ColumnDateRange daterange,
-			List<SqlSelect> carryThroughSelects,
+			List<Field<?>> carryThroughSelects,
 			AggregationMode aggregationMode
 	) {
 		Selects.SelectsBuilder builder = Selects.builder()
 												.ids(ids);
 		switch (aggregationMode) {
 			case VALIDITY_DATE -> builder.validityDate(Optional.of(daterange));
-			case ARBITRARY_SELECT -> builder.sqlSelect(daterange);
+			case ARBITRARY_SELECT -> builder.fields(daterange.toFields());
 		}
 
-		return builder.sqlSelects(carryThroughSelects).build();
+		return builder.fields(carryThroughSelects).build();
 	}
 
 }

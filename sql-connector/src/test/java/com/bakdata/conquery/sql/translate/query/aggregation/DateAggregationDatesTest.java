@@ -34,7 +34,6 @@ class DateAggregationDatesTest {
 		assertEquals(
 				List.of("first_start", "first_end", "second_start", "second_end"),
 				dates.allStartsAndEnds().stream()
-						.flatMap(select -> select.toFields().stream())
 						.map(Field::getName)
 						.toList()
 		);

@@ -1,14 +1,10 @@
 
 package com.bakdata.conquery.sql.translate.query.aggregation;
 
-import java.util.Collection;
 import java.util.List;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import org.jooq.Condition;
 
 /**
@@ -23,18 +19,13 @@ class IntermediateTableCte extends DateAggregationCte {
 	@Override
 	protected QueryStep.QueryStepBuilder convertStep(DateAggregationContext context, String predecessor) {
 
-		List<SqlSelect> intermediateTableSelects = Stream.of(
-													  context.getDateAggregationDates().allStartsAndEnds(),
-													  context.getCarryThroughSelects()
-											  )
-											  .flatMap(Collection::stream)
-											  .collect(Collectors.toList());
-		Selects selects = Selects.builder()
-								 .ids(context.getIds())
-								 .sqlSelects(intermediateTableSelects)
-								 .build();
+		final DateAggregationDates dateAggregationDates = context.getDateAggregationDates();
+		final Selects selects = Selects.builder()
+				.ids(context.getIds())
+				.fields(dateAggregationDates.allStartsAndEnds())
+				.fields(context.getCarryThroughSelects())
+				.build();
 
-		DateAggregationDates dateAggregationDates = context.getDateAggregationDates();
 		Condition intermediateTableCondition = DateAggregationConditions.overlapCondition(dateAggregationDates).not();
 
 		return QueryStep.builder()

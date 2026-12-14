@@ -4,14 +4,14 @@ import java.util.List;
 
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.NonNull;
+import org.jooq.Field;
 
 /** Fully SQL-resolved input needed to compile one connector's concept CTE pipeline. */
 public record ConnectorCtePipelineInput(
 		@NonNull SqlTables tables,
 		@NonNull PreprocessingCteInput preprocessing,
-		List<SqlSelect> eventDateSelects,
+		List<Field<?>> eventDateSelects,
 		List<QueryStep> additionalPredecessors,
 		boolean withIntervalPacking
 ) {

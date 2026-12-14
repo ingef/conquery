@@ -9,10 +9,7 @@ import java.util.stream.Stream;
 import com.bakdata.conquery.sql.translate.ir.JoinMode;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
-import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
-import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import com.bakdata.conquery.sql.translate.query.QueryStepJoiner;
 import com.bakdata.conquery.sql.translate.query.interval.IntervalPackingSelectTranslator;
 import lombok.experimental.UtilityClass;
@@ -63,29 +60,23 @@ public class ConceptCteTranslator {
 		intervalPackingSelects.ifPresent(queriesToJoin::add);
 
 		Selects predecessorSelects = predecessor.getQualifiedSelects();
-		Optional<ColumnDateRange> validityDate = predecessorSelects.getValidityDate();
-		SqlIdColumns ids = predecessorSelects.getIds();
-		List<SqlSelect> allConceptSelects = Stream.concat(
-				conceptSelects.stream().flatMap(sqlSelects -> sqlSelects.getFinalSelects().stream()),
-				predecessorSelects.getSqlSelects().stream().map(SqlSelect::connectorAggregate)
-		).toList();
-
-		Selects finalSelects = Selects.builder()
-				.ids(ids)
+		final Selects.SelectsBuilder projection = Selects.builder()
+				.ids(predecessorSelects.getIds())
 				.stratificationDate(predecessorSelects.getStratificationDate())
-				.validityDate(validityDate)
-				.sqlSelects(allConceptSelects)
-				.build();
-		if (blockValidityDate) {
-			finalSelects = finalSelects.blockValidityDate();
+				.validityDate(blockValidityDate ? Optional.empty() : predecessorSelects.getValidityDate());
+		for (final ConceptSqlSelects concept : conceptSelects) {
+			projection.fields(concept.getFinalSelects()).existenceAliases(concept.getExistenceAliases());
 		}
+		projection.existenceAliases(predecessorSelects.getExistenceAliases());
+		for (final Field<?> field : predecessorSelects.getFields()) {
+			projection.field(predecessorSelects.isExistence(field) ? Selects.aggregateExistence(field) : field);
+		}
+		final Selects finalSelects = projection.build();
 		TableLike<Record> joinedTable = QueryStepJoiner.join(queriesToJoin, JoinMode.INNER);
 
-		List<Field<?>> groupByFields = Stream.concat(
+		final List<Field<?>> groupByFields = Stream.concat(
 				finalSelects.nonExplicitSelects().stream(),
-				finalSelects.getSqlSelects().stream()
-						.filter(Predicate.not(SqlSelect::isUniversal))
-						.flatMap(sqlSelect -> sqlSelect.toFields().stream())
+				finalSelects.getFields().stream().filter(Predicate.not(finalSelects::isExistence))
 		).toList();
 
 		return QueryStep.builder()

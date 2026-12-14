@@ -5,42 +5,34 @@ import static org.jooq.impl.DSL.field;
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.translate.conversion.select.SelectConversionContext;
 import com.bakdata.conquery.sql.translate.conversion.select.SubstringSelect;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
 import lombok.experimental.UtilityClass;
+import org.jooq.Field;
 
 @UtilityClass
 public class ClickhouseDistinctSelectConverter {
 
-
-
 	public static ConnectorSqlSelects connectorSelect(BuiltInSelects.Values distinctSelect, SelectConversionContext selectContext) {
 
-		String alias = selectContext.alias();
+		final String alias = selectContext.alias();
 
-		SqlTables tables = selectContext.tables();
-		SingleColumnSqlSelect preprocessingSelect =
-				SubstringSelect.getSubstringSelect(distinctSelect.column(), distinctSelect.substring(), selectContext.tables().getRootTable(), alias);
+		final SqlTables tables = selectContext.tables();
+		final Field<String> preprocessingSelect =
+				SubstringSelect.getSubstringSelect(distinctSelect.column(), distinctSelect.substring(), tables.getRootTable(), alias);
 
-		String preprocessingTable = selectContext.tables().cteName(ConceptCteStep.PREPROCESSING);
-		SingleColumnSqlSelect qualified = preprocessingSelect.qualify(preprocessingTable);
+		final String preprocessingTable = tables.cteName(ConceptCteStep.PREPROCESSING);
+		final Field<String> qualified = QualifyingUtil.qualify(preprocessingSelect, preprocessingTable);
 
-		FieldWrapper<?> grouped =
-				new FieldWrapper<>(field("arrayFilter(x -> x <> '' and x is not null, groupUniqArray({0}))", Object.class, qualified.select()).as(alias),
-								   qualified.select().getName()
-				);
-
-		SingleColumnSqlSelect finalSelect = grouped.qualify(tables.cteName(ConceptCteStep.AGGREGATION_SELECT));
+		final Field<Object> grouped = field("arrayFilter(x -> x <> '' and x is not null, groupUniqArray({0}))", Object.class, qualified).as(alias);
 
 		return ConnectorSqlSelects.builder()
 								  .preprocessingSelect(preprocessingSelect)
 								  .aggregationSelect(grouped)
-								  .finalSelect(finalSelect)
+								  .finalSelect(source -> QualifyingUtil.qualify(grouped, source))
 								  .build();
 	}
-
 
 }

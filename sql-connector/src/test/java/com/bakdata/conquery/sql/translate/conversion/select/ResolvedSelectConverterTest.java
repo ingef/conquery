@@ -54,9 +54,8 @@ class ResolvedSelectConverterTest {
 		final ConnectorSqlSelects connector = converter.convert(new BuiltInSelects.Exists("exists"), context());
 		final ConceptSqlSelects concept = converter.conceptSelect(new BuiltInSelects.Exists("exists"), context());
 
-		assertEquals("1 as \"value\"", render(connector.getFinalSelects().getFirst().toFields().getFirst()));
-		assertEquals("1 as \"value\"", render(concept.getFinalSelects().getFirst().toFields().getFirst()));
-		assertEquals(List.of(), connector.getFinalSelects().getFirst().requiredColumns());
+		assertEquals("1 as \"value\"", render(connector.getFinalSelects().getFirst().apply("filtered")));
+		assertEquals("1 as \"value\"", render(concept.getFinalSelects().getFirst()));
 		assertEquals(1, connector.getFinalSelects().size());
 		assertEquals(1, concept.getFinalSelects().size());
 		assertTrue(connector.getPreprocessingSelects().isEmpty());
@@ -85,7 +84,7 @@ class ResolvedSelectConverterTest {
 				new HanaTranslatorDialect(), base.nameGenerator(), base.tables(), base.ids(), base.validityDate(), base.alias());
 		final ConceptSqlSelects result = converter.conceptSelect(new BuiltInSelects.ConceptValues("value", List.of(VALUE), asIds), context);
 		final QueryStep aggregate = result.getAdditionalPredecessor().orElseThrow();
-		return DSL.using(SQLDialect.DEFAULT).renderInlined(DSL.select(aggregate.getSelects().getSqlSelects().getFirst().toFields()));
+		return DSL.using(SQLDialect.DEFAULT).renderInlined(DSL.select(aggregate.getSelects().getFields().getFirst()));
 	}
 
 	@Test
@@ -102,7 +101,7 @@ class ResolvedSelectConverterTest {
 		);
 
 		assertEquals("coalesce(\"concept_ids\".\"resolved_id\", 0) as \"value\"",
-				render(result.getPreprocessingSelects().getFirst().toFields().getFirst()));
+				render(result.getPreprocessingSelects().getFirst()));
 	}
 
 	@Test
@@ -129,7 +128,7 @@ class ResolvedSelectConverterTest {
 				.contains("left outer join \"concept_ids\""));
 		assertEquals(List.of(rawValuePresent), union.getConditions());
 		assertEquals("cast(coalesce(\"concept_ids\".\"resolved_id\", 0) as varchar) as \"value\"",
-				render(union.getSelects().getSqlSelects().getFirst().toFields().getFirst()));
+				render(union.getSelects().explicitSelects().getFirst()));
 	}
 
 	@Test
@@ -187,8 +186,8 @@ class ResolvedSelectConverterTest {
 				new HanaTranslatorDialect(), base.nameGenerator(), base.tables(), base.ids(), Optional.of(dates), base.alias());
 		final BuiltInSelects.Quarter select = new BuiltInSelects.Quarter("value", IndexSelector.EARLIEST);
 
-		final String connectorSql = render(converter.convert(select, context).getEventDateSelects().getFirst().toFields().getFirst());
-		final String conceptSql = render(converter.conceptSelect(select, context).getEventDateSelects().getFirst().toFields().getFirst());
+		final String connectorSql = render(converter.convert(select, context).getEventDateSelects().getFirst());
+		final String conceptSql = render(converter.conceptSelect(select, context).getEventDateSelects().getFirst());
 
 		assertTrue(connectorSql.contains("quarter("), connectorSql);
 		assertTrue(conceptSql.contains("quarter("), conceptSql);
@@ -199,14 +198,14 @@ class ResolvedSelectConverterTest {
 		final ResolvedColumn flag = new ResolvedColumn("events.flag", VALUE.table(), "flag", MajorTypeId.BOOLEAN, true);
 		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Aggregation("value", new FlagsAggregation(Map.of("A", flag))), context());
 		assertEquals(1, result.getAggregationSelects().size());
-		assertTrue(render(result.getAggregationSelects().getFirst().toFields().getFirst()).contains("then 'a'"));
+		assertTrue(render(result.getAggregationSelects().getFirst()).contains("then 'a'"));
 	}
 
 	@Test
 	void shouldCompileDateDistanceMinimum() {
 		final ResolvedColumn date = new ResolvedColumn("events.date", VALUE.table(), "date", MajorTypeId.DATE, true);
 		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.DateDistance("value", date, ChronoUnit.YEARS, LocalDate.of(2020, 6, 15)), context());
-		assertEquals("min(\"preprocessing\".\"value\") as \"value\"", render(result.getAggregationSelects().getFirst().toFields().getFirst()));
+		assertEquals("min(\"preprocessing\".\"value\") as \"value\"", render(result.getAggregationSelects().getFirst()));
 	}
 
 	@Test
@@ -229,7 +228,7 @@ class ResolvedSelectConverterTest {
 
 		assertEquals(
 				"date_distance(\"events\".\"date\", add_days(\"window\".\"end\", -1)) as \"value\"",
-				render(result.getPreprocessingSelects().getFirst().toFields().getFirst())
+				render(result.getPreprocessingSelects().getFirst())
 		);
 	}
 
@@ -240,9 +239,9 @@ class ResolvedSelectConverterTest {
 		final QueryStep distinct = aggregation.getPredecessors().getFirst();
 		assertTrue(distinct.isSelectDistinct());
 		assertEquals("value-distinct", distinct.getCteName());
-		assertEquals("\"preprocessing\".\"value\"", render(distinct.getSelects().getSqlSelects().getFirst().toFields().getFirst()));
+		assertEquals("\"preprocessing\".\"value\"", render(distinct.getSelects().explicitSelects().getFirst()));
 		assertTrue(result.getAggregationSelects().isEmpty());
-		assertTrue(render(aggregation.getSelects().getSqlSelects().getFirst().toFields().getFirst()).contains("string_agg("));
+		assertTrue(render(aggregation.getSelects().explicitSelects().getFirst()).contains("string_agg("));
 	}
 
 	@Test
@@ -256,7 +255,7 @@ class ResolvedSelectConverterTest {
 			final ConnectorSqlSelects result = converter.convert(
 					new BuiltInSelects.Values("value", VALUE, operation, Optional.empty()), longAlias
 			);
-			final String windowAlias = result.getPreprocessingSelects().getLast().toFields().getFirst().getName();
+			final String windowAlias = result.getPreprocessingSelects().getLast().getName();
 			assertTrue(windowAlias.length() <= limit, windowAlias);
 		}
 	}
@@ -265,11 +264,11 @@ class ResolvedSelectConverterTest {
 	void shouldRankFirstAndLastNonNullSubstringValues() {
 		for (final BuiltInSelects.ValueOperation operation : List.of(BuiltInSelects.ValueOperation.FIRST, BuiltInSelects.ValueOperation.LAST)) {
 			final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Values("value", VALUE, operation, Optional.of(SubstringRange.between(2, 5))), context());
-			assertEquals("substring(\"events\".\"value\", 3, 3) as \"value\"", render(result.getPreprocessingSelects().getFirst().toFields().getFirst()));
-			final String ranking = render(result.getPreprocessingSelects().getLast().toFields().getFirst());
+			assertEquals("substring(\"events\".\"value\", 3, 3) as \"value\"", render(result.getPreprocessingSelects().getFirst()));
+			final String ranking = render(result.getPreprocessingSelects().getLast());
 			assertTrue(ranking.contains("substring(\"events\".\"value\", 3, 3) is null"), ranking);
 			assertTrue(result.getAdditionalPredecessor().isEmpty());
-			final String selection = render(result.getAggregationSelects().getFirst().toFields().getFirst());
+			final String selection = render(result.getAggregationSelects().getFirst());
 			assertTrue(selection.contains("\"preprocessing\".\"value-row-number\" = 1"), selection);
 			assertEquals(1, result.getFinalSelects().size());
 		}
@@ -279,7 +278,7 @@ class ResolvedSelectConverterTest {
 	void shouldPreserveOpenSubstringBounds() {
 		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Values("value", VALUE, BuiltInSelects.ValueOperation.FIRST,
 				Optional.of(SubstringRange.from(2))), context());
-		assertEquals("substring(\"events\".\"value\", 3) as \"value\"", render(result.getPreprocessingSelects().getFirst().toFields().getFirst()));
+		assertEquals("substring(\"events\".\"value\", 3) as \"value\"", render(result.getPreprocessingSelects().getFirst()));
 	}
 
 	@Test
@@ -288,15 +287,15 @@ class ResolvedSelectConverterTest {
 		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Aggregation("value", new SumAggregation(amount, Optional.empty(), List.of(VALUE))), context());
 		assertTrue(result.getAdditionalPredecessor().isEmpty());
 		assertEquals(1, result.getAggregationSelects().size());
-		assertEquals("\"aggregation\".\"value\"", render(result.getFinalSelects().getFirst().toFields().getFirst()));
+		assertEquals("\"aggregation\".\"value\"", render(result.getFinalSelects().getFirst().apply("aggregation")));
 	}
 
 	@Test
 	void shouldConvertRandomWithoutApplyingSubstring() {
 		final ConnectorSqlSelects result = converter.convert(new BuiltInSelects.Values("value", VALUE, BuiltInSelects.ValueOperation.RANDOM,
 				Optional.of(SubstringRange.from(2))), context());
-		assertEquals("\"events\".\"value\"", render(result.getPreprocessingSelects().getFirst().toFields().getFirst()));
-		assertEquals("random_value(\"preprocessing\".\"value\") as \"value\"", render(result.getAggregationSelects().getFirst().toFields().getFirst()));
+		assertEquals("\"events\".\"value\"", render(result.getPreprocessingSelects().getFirst()));
+		assertEquals("random_value(\"preprocessing\".\"value\") as \"value\"", render(result.getAggregationSelects().getFirst()));
 	}
 
 	private static SelectConversionContext context() {

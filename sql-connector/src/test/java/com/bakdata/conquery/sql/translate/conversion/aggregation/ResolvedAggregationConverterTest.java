@@ -80,7 +80,7 @@ class ResolvedAggregationConverterTest {
 				converter.convert(new QuartersInYearAggregation(START), first)
 		);
 		final List<String> windowAliases = results.stream()
-				.map(result -> result.getRootSelects().getLast().select().getName())
+				.map(result -> result.getRootSelects().getLast().getName())
 				.toList();
 
 		for (final String alias : windowAliases) {
@@ -99,7 +99,7 @@ class ResolvedAggregationConverterTest {
 		assertEquals(List.of("\"events\".\"value\""), renderRootSelects(result));
 		assertEquals(
 				"nullif(count(\"preprocessing\".\"value\"), 0) as \"event-count\"",
-				render(result.getGroupBy().select())
+				render(result.getGroupBy())
 		);
 	}
 
@@ -120,7 +120,7 @@ class ResolvedAggregationConverterTest {
 		final CommonAggregationSelect<?> result = converter.convert(new CountAggregation(VALUE, List.of(VALUE)), context);
 
 		assertEquals(List.of("\"events\".\"value\""), renderRootSelects(result));
-		final Field<?> groupedCount = result.getGroupBy().select();
+		final Field<?> groupedCount = result.getGroupBy();
 		final String sql = render(groupedCount, sqlDialect);
 		assertTrue(sql.startsWith("nullif(" + expectedCount + ", 0) "), sql);
 		assertEquals(CONTEXT.alias(), groupedCount.getName());
@@ -137,7 +137,7 @@ class ResolvedAggregationConverterTest {
 		assertEquals("row_number() over (partition by \"events\".\"id\", \"events\".\"person_id\") as \"event-count-row-number\"",
 				renderRootSelects(result).getLast());
 		assertTrue(result.getAdditionalPredecessor().isEmpty());
-		final String count = render(result.getGroupBy().select(), SQLDialect.DEFAULT);
+		final String count = render(result.getGroupBy(), SQLDialect.DEFAULT);
 		assertTrue(count.contains("\"preprocessing\".\"event-count-row-number\" = 1"), count);
 		assertTrue(count.contains("\"preprocessing\".\"person_id\" is not null"), count);
 		assertTrue(count.contains("\"preprocessing\".\"value\""), count);
@@ -153,7 +153,7 @@ class ResolvedAggregationConverterTest {
 
 		assertEquals("row_number() over (partition by \"events\".\"id\", \"events\".\"person_id\", \"events\".\"value\") as \"event-count-row-number\"",
 				renderRootSelects(result).getLast());
-		final String count = render(result.getGroupBy().select(), SQLDialect.DEFAULT);
+		final String count = render(result.getGroupBy(), SQLDialect.DEFAULT);
 		assertTrue(count.contains("\"preprocessing\".\"person_id\" is not null"), count);
 		assertTrue(count.contains("\"preprocessing\".\"value\" is not null"), count);
 		assertFalse(count.contains("false"), count);
@@ -161,7 +161,7 @@ class ResolvedAggregationConverterTest {
 
 	private static List<String> renderRootSelects(CommonAggregationSelect<?> aggregation) {
 		return aggregation.getRootSelects().stream()
-				.map(select -> render(select.select()))
+				.map(ResolvedAggregationConverterTest::render)
 				.toList();
 	}
 
@@ -170,7 +170,7 @@ class ResolvedAggregationConverterTest {
 		CommonAggregationSelect<?> result = converter.convert(new SumAggregation(AMOUNT, Optional.empty(), List.of()), CONTEXT);
 
 		assertEquals(List.of("\"events\".\"amount\""), renderRootSelects(result));
-		assertEquals("sum(\"preprocessing\".\"amount\") as \"event-count\"", render(result.getGroupBy().select()));
+		assertEquals("sum(\"preprocessing\".\"amount\") as \"event-count\"", render(result.getGroupBy()));
 		assertTrue(result.getAdditionalPredecessor().isEmpty());
 	}
 
@@ -182,7 +182,7 @@ class ResolvedAggregationConverterTest {
 		String zero = "coalesce((\"preprocessing\".\"amount\" * 0), (\"preprocessing\".\"discount\" * 0))";
 		assertEquals(
 				"sum((coalesce(\"preprocessing\".\"amount\", " + zero + ") - coalesce(\"preprocessing\".\"discount\", " + zero + "))) as \"event-count\"",
-				render(result.getGroupBy().select())
+				render(result.getGroupBy())
 		);
 	}
 
@@ -200,7 +200,7 @@ class ResolvedAggregationConverterTest {
 		);
 		assertEquals(
 				"sum(case when \"preprocessing\".\"total-row-number\" = 1 then coalesce(\"preprocessing\".\"amount\", 0) end) as \"total\"",
-				render(result.getGroupBy().select())
+				render(result.getGroupBy())
 		);
 		assertTrue(result.getAdditionalPredecessor().isEmpty());
 	}
@@ -210,7 +210,7 @@ class ResolvedAggregationConverterTest {
 		CommonAggregationSelect<?> result = converter.convert(new SumAggregation(AMOUNT, Optional.of(DISCOUNT), List.of(PERSON)), CONTEXT);
 		assertEquals(
 				"sum(case when \"preprocessing\".\"event-count-row-number\" = 1 then coalesce(\"preprocessing\".\"amount\", 0) end) as \"event-count\"",
-				render(result.getGroupBy().select())
+				render(result.getGroupBy())
 		);
 		assertEquals(List.of("\"events\".\"amount\"", "\"events\".\"person_id\""), renderRootSelects(result).subList(0, 2));
 	}
@@ -229,7 +229,7 @@ class ResolvedAggregationConverterTest {
 			for (List<ResolvedColumn> distinctBy : List.of(List.<ResolvedColumn>of(), List.of(PERSON))) {
 				CommonAggregationSelect<?> result = converter.convert(
 						new SumAggregation(amount, Optional.of(discount), distinctBy), CONTEXT);
-				assertEquals(entry.getValue(), result.getRootSelects().getFirst().select().getType(), entry.getKey().name());
+				assertEquals(entry.getValue(), result.getRootSelects().getFirst().getType(), entry.getKey().name());
 			}
 		}
 	}
@@ -239,7 +239,7 @@ class ResolvedAggregationConverterTest {
 		CommonAggregationSelect<?> result = converter.convert(new CountQuartersAggregation(new DateColumns.Single(START)), CONTEXT);
 
 		assertEquals(List.of("\"events\".\"start_date\""), renderRootSelects(result));
-		assertEquals("nullif(count(distinct year_quarter(\"preprocessing\".\"start_date\")), 0) as \"event-count\"", render(result.getGroupBy().select()));
+		assertEquals("nullif(count(distinct year_quarter(\"preprocessing\".\"start_date\")), 0) as \"event-count\"", render(result.getGroupBy()));
 	}
 
 	@Test
@@ -247,7 +247,7 @@ class ResolvedAggregationConverterTest {
 		CommonAggregationSelect<?> result = converter.convert(new CountQuartersAggregation(new DateColumns.Pair(START, END)), CONTEXT);
 
 		assertEquals(List.of("(date_distance('months', quarter_start(\"events\".\"start_date\"), next_quarter_start(\"events\".\"end_date\")) / 3) as \"event-count\""), renderRootSelects(result));
-		assertEquals("nullif(sum(\"preprocessing\".\"event-count\"), 0) as \"event-count\"", render(result.getGroupBy().select()));
+		assertEquals("nullif(sum(\"preprocessing\".\"event-count\"), 0) as \"event-count\"", render(result.getGroupBy()));
 	}
 
 	@Test
@@ -259,7 +259,7 @@ class ResolvedAggregationConverterTest {
 		assertTrue(rank.contains("dense_rank() over (partition by \"events\".\"id\""), rank);
 		assertTrue(rank.contains("order by year_quarter(\"events\".\"start_date\")"), rank);
 		assertEquals("max(\"preprocessing\".\"event-count-quarter-rank\") as \"event-count\"",
-				render(result.getGroupBy().select()));
+				render(result.getGroupBy()));
 		assertTrue(result.getAdditionalPredecessor().isEmpty());
 	}
 
@@ -274,8 +274,8 @@ class ResolvedAggregationConverterTest {
 		), renderRootSelects(result));
 		assertEquals("event-count-interval_packing_selects", sum.getCteName());
 		assertEquals("event-count-interval_complete", sum.getPredecessors().getFirst().getCteName());
-		assertEquals(List.of(result.getGroupBy()), sum.getSelects().getSqlSelects());
-		String sql = render(result.getGroupBy().select());
+		assertEquals(List.of(result.getGroupBy()), sum.getSelects().explicitSelects());
+		String sql = render(result.getGroupBy());
 		assertTrue(sql.contains("\"event-count-interval_complete\".\"event-count_start\" = \"minimum_date\""), sql);
 		assertTrue(sql.contains("\"event-count-interval_complete\".\"event-count_end\" = \"maximum_date\""), sql);
 		assertTrue(sql.contains("then null else date_distance('days'"), sql);

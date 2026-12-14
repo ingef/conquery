@@ -10,10 +10,9 @@ import java.util.function.Function;
 import com.bakdata.conquery.sql.model.range.SubstringRange;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.ir.PartitioningUtil;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
 import org.jooq.Field;
@@ -30,26 +29,26 @@ class ValueSelectUtil {
 			SelectConversionContext context
 	) {
 		final String rootTable = context.tables().getRootTable();
-		final SingleColumnSqlSelect rootSelect = SubstringSelect.getSubstringSelect(column, substringRange, rootTable, alias);
-		final Field<?> rootField = SubstringSelect.getSubstringField(column, substringRange, rootTable);
-		final FieldWrapper<Integer> rowNumber = rowNumberField(rootField, ordering, alias, context);
+		final Field<String> rootField = SubstringSelect.getSubstringField(column, substringRange, rootTable);
+		final Field<String> rootSelect = alias == null ? rootField : rootField.as(name(alias));
+		final Field<Integer> rowNumber = rowNumberField(rootField, ordering, alias, context);
 
 		final String preprocessing = context.tables().cteName(ConceptCteStep.PREPROCESSING);
 		final Field<?> rankedValue = when(
-				rowNumber.qualify(preprocessing).select().eq(inline(1)),
-				rootSelect.qualify(preprocessing).select()
+				QualifyingUtil.qualify(rowNumber, preprocessing).eq(inline(1)),
+				QualifyingUtil.qualify(rootSelect, preprocessing)
 		);
-		final FieldWrapper<?> aggregation = new FieldWrapper<>(context.dialect().anyValue(rankedValue).as(alias), column.physicalName());
+		final Field<?> aggregation = context.dialect().anyValue(rankedValue).as(alias);
 
 		return ConnectorSqlSelects.builder()
 				.preprocessingSelect(rootSelect)
 				.preprocessingSelect(rowNumber)
 				.aggregationSelect(aggregation)
-				.finalSelect(aggregation.qualify(context.tables().getPredecessor(ConceptCteStep.AGGREGATION_FILTER)))
+				.finalSelect(source -> QualifyingUtil.qualify(aggregation, source))
 				.build();
 	}
 
-	private static FieldWrapper<Integer> rowNumberField(
+	private static Field<Integer> rowNumberField(
 			Field<?> rootField,
 			Function<Field<?>, ? extends SortField<?>> ordering,
 			String alias,
@@ -69,10 +68,7 @@ class ValueSelectUtil {
 		else {
 			orderBy.addAll(ids.toFields());
 		}
-		return new FieldWrapper<>(
-				rowNumber().over(PartitioningUtil.partitionBy(ids, stratificationFields).orderBy(orderBy))
-						.as(context.nameGenerator().intermediateColumnName(alias, "row-number")),
-				rootField.getName()
-		);
+		return rowNumber().over(PartitioningUtil.partitionBy(ids, stratificationFields).orderBy(orderBy))
+				.as(context.nameGenerator().intermediateColumnName(alias, "row-number"));
 	}
 }

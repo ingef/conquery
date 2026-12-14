@@ -21,7 +21,6 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import lombok.RequiredArgsConstructor;
 import org.jooq.Field;
@@ -83,7 +82,7 @@ class RelativeStratification {
 
 		Selects selects = Selects.builder()
 								 .ids(predecessorSelects.getIds())
-								 .sqlSelect(new FieldWrapper<>(indexDate))
+								 .field(indexDate)
 								 .build();
 
 		return QueryStep.builder()
@@ -100,14 +99,10 @@ class RelativeStratification {
 	 */
 	private QueryStep createIndexStartStep(RelativeFormSettings form, QueryStep indexSelectorStep) {
 
-		List<FieldWrapper<Date>> indexStartFields = stratificationFunctions.indexStartFields(form.indexPlacement(), form.timeUnit()).stream()
-																		   .map(FieldWrapper::new)
-																		   .toList();
-
 		// add index start fields to qualified selects of previous step
 		Selects selects = indexSelectorStep.getQualifiedSelects()
 										   .toBuilder()
-										   .sqlSelects(indexStartFields)
+										   .fields(stratificationFunctions.indexStartFields(form.indexPlacement(), form.timeUnit()))
 										   .build();
 
 		return QueryStep.builder()

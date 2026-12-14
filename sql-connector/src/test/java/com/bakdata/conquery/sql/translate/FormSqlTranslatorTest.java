@@ -24,7 +24,9 @@ import com.bakdata.conquery.sql.model.form.RelativeFormSettings;
 import com.bakdata.conquery.sql.model.form.ResolvedFormMode;
 import com.bakdata.conquery.sql.model.form.ResolvedFormQuery;
 import com.bakdata.conquery.sql.model.node.AllEntitiesNode;
+import com.bakdata.conquery.sql.model.node.AndNode;
 import com.bakdata.conquery.sql.model.node.ConceptNode;
+import com.bakdata.conquery.sql.model.node.OrNode;
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.operation.ResolvedSelect;
 import com.bakdata.conquery.sql.model.range.DateRange;
@@ -69,6 +71,7 @@ class FormSqlTranslatorTest {
 		assertFalse(compiled.sql().contains("interval_complete"), compiled.sql());
 		assertFalse(compiled.sql().contains("join_branches"), compiled.sql());
 		assertTrue(compiled.sql().contains("left outer join"), compiled.sql());
+		assertTrue(compiled.sql().contains("\"feature-1\", 0) as \"feature-1\""), compiled.sql());
 		assertEquals(List.of("entity-id", "resolution", "index", "range", "feature"),
 				compiled.columns().stream().map(TranslatedColumn::outputId).toList());
 	}
@@ -183,6 +186,20 @@ class FormSqlTranslatorTest {
 		assertTrue(rank.contains("\"index\""), rank);
 		assertTrue(rank.contains("\"event_date\""), rank);
 		assertFalse(sql.contains("interval_complete"), sql);
+	}
+
+	@Test
+	void shouldRecoverPartialFeatureMatchesWithinTheSameStratum() {
+		final ResolvedQuery marked = feature("first");
+		final AndNode both = new AndNode(List.of(marked.root(), datedQuery("second", false).root()), DateAggregationAction.BLOCK, false);
+		final OrNode either = new OrNode(List.of(both, datedQuery("third", false).root()), DateAggregationAction.BLOCK, false);
+		final ResolvedQuery query = new ResolvedQuery(ENTITY_SCHEMA, either, false, marked.resultColumns());
+
+		final String sql = translateAbsoluteForm(query).sql();
+
+		assertTrue(sql.contains("\"resolution\" = \"membership-source"), sql);
+		assertTrue(sql.contains("\"index\" = \"membership-source"), sql);
+		assertTrue(sql.contains("\"first-1\", 0) as \"first-1\""), sql);
 	}
 
 	private static ResolvedQuery feature() {

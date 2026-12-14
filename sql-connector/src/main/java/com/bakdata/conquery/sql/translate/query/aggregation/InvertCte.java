@@ -63,8 +63,16 @@ class InvertCte extends DateAggregationCte {
 		return Selects.builder()
 					  .ids(coalescedIds)
 					  .validityDate(Optional.of(ColumnDateRange.of(rangeStart, rangeEnd)))
-					  .sqlSelects(context.getCarryThroughSelects())
+					  .fields(context.getCarryThroughSelects().stream()
+							  .<Field<?>>map(InvertCte::carryThrough)
+							  .toList())
 					  .build();
+	}
+
+	private static <T> Field<T> carryThrough(Field<T> field) {
+		// Either side of the shifted full join may be absent at an interval boundary.
+		return coalesce(QualifyingUtil.qualify(field, ROWS_LEFT_TABLE_NAME),
+				QualifyingUtil.qualify(field, ROWS_RIGHT_TABLE_NAME)).as(field.getName());
 	}
 
 	private TableOnConditionStep<Record> selfJoinWithShiftedRows(SqlIdColumns leftIds, SqlIdColumns rightIds, QueryStep rowNumberStep) {

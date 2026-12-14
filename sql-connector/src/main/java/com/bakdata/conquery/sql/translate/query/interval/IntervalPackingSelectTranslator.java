@@ -11,10 +11,10 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import lombok.experimental.UtilityClass;
+import org.jooq.Field;
 
 /** Builds the side branch that aggregates interval-based select expressions. */
 @UtilityClass
@@ -61,7 +61,7 @@ public class IntervalPackingSelectTranslator {
 	public static QueryStep translateArbitrarySelect(
 			QueryStep predecessor,
 			ColumnDateRange dateRange,
-			SqlSelect select,
+			Field<?> select,
 			SqlTables tables,
 			TranslatorDialect dialect
 	) {
@@ -79,7 +79,7 @@ public class IntervalPackingSelectTranslator {
 		Selects predecessorSelects = directPredecessor.getQualifiedSelects();
 		Selects selects = Selects.builder()
 				.ids(predecessorSelects.getIds())
-				.sqlSelect(select)
+				.field(select)
 				.build();
 
 		return QueryStep.builder()
@@ -93,7 +93,7 @@ public class IntervalPackingSelectTranslator {
 
 	public static QueryStep translate(
 			QueryStep predecessor,
-			List<SqlSelect> intervalPackingSelects,
+			List<Field<?>> intervalPackingSelects,
 			SqlTables tables
 	) {
 		if (intervalPackingSelects.isEmpty()) {
@@ -106,7 +106,7 @@ public class IntervalPackingSelectTranslator {
 		}
 		Selects selects = Selects.builder()
 				.ids(predecessorSelects.getIds())
-				.sqlSelects(intervalPackingSelects)
+				.fields(intervalPackingSelects)
 				.build();
 
 		return QueryStep.builder()

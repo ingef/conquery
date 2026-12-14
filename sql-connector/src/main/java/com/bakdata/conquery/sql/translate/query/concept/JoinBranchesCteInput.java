@@ -5,8 +5,8 @@ import java.util.List;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.NonNull;
+import org.jooq.Field;
 
 /** Fully SQL-resolved input needed to join the branches of a connector concept. */
 public record JoinBranchesCteInput(
@@ -14,7 +14,7 @@ public record JoinBranchesCteInput(
 		@NonNull ColumnDateRange validityDate,
 		@NonNull SqlTables tables,
 		boolean withIntervalPacking,
-		List<SqlSelect> eventDateSelects,
+		List<Field<?>> eventDateSelects,
 		List<QueryStep> additionalPredecessors
 ) {
 

@@ -42,18 +42,16 @@ public final class ResolvedQueryStepTranslator {
 			ValidityDateRequirement requirement
 	) {
 		final Optional<DateAggregationAction> rootNegation = negationAction(query.root());
-		final TranslatedQuerySteps compiled = translateNode(
+		final CompiledNode compiled = translateNode(
 				query.root(), query, dialect, names, false, Optional.empty(), stratificationTable,
 				rootNegation.isPresent() ? ValidityDateRequirement.PREDICATE_ONLY : requirement);
-		if (!compiled.step().isNegate()) {
-			return compiled;
-		}
-		final QueryStep root = QueryStepComposer.antiJoinWithAllEntities(
-				compiled.step(), query.entitySchema(), rootNegation.orElse(DateAggregationAction.BLOCK), dialect);
-		return new TranslatedQuerySteps(root, compiled.externalValues());
+		final QueryStep root = compiled.step().isNegate()
+				? QueryStepComposer.antiJoinWithAllEntities(compiled.step(), query.entitySchema(), rootNegation.orElse(DateAggregationAction.BLOCK), dialect)
+				: compiled.step();
+		return new TranslatedQuerySteps(ExistenceProjection.apply(query.root(), compiled, root, names), compiled.externalValues());
 	}
 
-	private static Optional<DateAggregationAction> negationAction(QueryNode node) {
+	static Optional<DateAggregationAction> negationAction(QueryNode node) {
 		return switch (node) {
 			case NegationNode negation -> Optional.of(negation.dateAction());
 			case DateRestrictionNode restriction -> negationAction(restriction.child());
@@ -61,7 +59,7 @@ public final class ResolvedQueryStepTranslator {
 		};
 	}
 
-	private static TranslatedQuerySteps translateNode(
+	private static CompiledNode translateNode(
 			QueryNode node,
 			ResolvedQuery query,
 			TranslatorDialect dialect,
@@ -72,13 +70,13 @@ public final class ResolvedQueryStepTranslator {
 			ValidityDateRequirement requirement
 	) {
 		return switch (node) {
-			case AllEntitiesNode all -> new TranslatedQuerySteps(
+			case AllEntitiesNode all -> new CompiledNode(
 					AllEntitiesQueryStepTranslator.translate(all, query.entitySchema(), dialect,
 						names.reusableStepName("all_ids")).toBuilder().negate(negate).build(), Optional.empty());
 			case ExternalNode external -> {
 				final ExternalQuerySteps steps = ExternalQueryStepTranslator.translate(
 						external, negate, restriction, dialect, names);
-				yield new TranslatedQuerySteps(steps.entities(), steps.values());
+				yield new CompiledNode(steps.entities(), steps.values());
 			}
 			case DateRestrictionNode restricted -> translateNode(
 					restricted.child(), query, dialect, names, negate, Optional.of(restricted.dateRange()),
@@ -89,14 +87,14 @@ public final class ResolvedQueryStepTranslator {
 					query, dialect, names, negate, restriction, stratificationTable, requirement);
 			case OrNode or -> translateLogical(or.children(), JoinMode.FULL_OUTER, or.dateAction(), or.createExists(),
 					query, dialect, names, negate, restriction, stratificationTable, requirement);
-			case ConceptNode concept -> new TranslatedQuerySteps(
+			case ConceptNode concept -> new CompiledNode(
 					ResolvedConceptTranslator.translate(concept, query.entitySchema(), dialect, names, negate, restriction,
 							stratificationTable, requirement),
 					Optional.empty());
 		};
 	}
 
-	private static TranslatedQuerySteps translateLogical(
+	private static CompiledNode translateLogical(
 			List<QueryNode> children,
 			JoinMode mode,
 			DateAggregationAction action,
@@ -117,14 +115,14 @@ public final class ResolvedQueryStepTranslator {
 		final boolean invert = mode == JoinMode.FULL_OUTER && !groups.get(false).isEmpty();
 		final ValidityDateRequirement negative = childRequirement(groups.get(true), action,
 				invert ? requirement : ValidityDateRequirement.PREDICATE_ONLY);
-		final List<TranslatedQuerySteps> compiled = children.stream()
+		final List<CompiledNode> compiled = children.stream()
 				.map(child -> translateNode(child, query, dialect, names, negate, restriction, stratificationTable,
 						negated.test(child) ? negative : positive)).toList();
-		final QueryStep step = LogicalQueryStepTranslator.translate(compiled.stream().map(TranslatedQuerySteps::step).toList(),
+		final QueryStep step = LogicalQueryStepTranslator.translate(compiled.stream().map(CompiledNode::step).toList(),
 				mode, action, createExists, query.entitySchema(), dialect, names);
 		final Optional<QueryStep> external = compiled.stream().flatMap(value -> value.externalValues().stream())
 				.reduce((first, second) -> second);
-		return new TranslatedQuerySteps(step, external);
+		return new CompiledNode(step, external, compiled);
 	}
 
 	private static ValidityDateRequirement childRequirement(
@@ -149,6 +147,13 @@ public final class ResolvedQueryStepTranslator {
 			case NegationNode negation -> mayProduceEmptyDates(negation.child());
 			default -> true;
 		};
+	}
+
+	/** Retain the original operand order even when the SQL composer partitions children by negation. */
+	record CompiledNode(QueryStep step, Optional<QueryStep> externalValues, List<CompiledNode> children) {
+		CompiledNode(QueryStep step, Optional<QueryStep> externalValues) {
+			this(step, externalValues, List.of());
+		}
 	}
 
 	public record TranslatedQuerySteps(QueryStep step, Optional<QueryStep> externalValues) {

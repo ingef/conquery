@@ -17,7 +17,6 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import org.jooq.Field;
@@ -48,7 +47,7 @@ class IntervalPackingSelectTranslatorTest {
 				IllegalArgumentException.class,
 				() -> IntervalPackingSelectTranslator.translate(
 						predecessor,
-						List.of(new FieldWrapper<>(field(name("event_duration"), Integer.class))),
+						List.of(field(name("event_duration"), Integer.class)),
 						TABLES
 				)
 		);
@@ -57,12 +56,12 @@ class IntervalPackingSelectTranslatorTest {
 	@Test
 	void shouldCompileIntervalPackingSelectBranch() {
 		QueryStep predecessor = predecessor(true);
-		FieldWrapper<Integer> eventDuration = new FieldWrapper<>(field(name("event_duration"), Integer.class));
+		final Field<Integer> eventDuration = field(name("event_duration"), Integer.class);
 
 		QueryStep result = IntervalPackingSelectTranslator.translate(predecessor, List.of(eventDuration), TABLES);
 
 		assertEquals("interval_selects", result.getCteName());
-		assertEquals(List.of(eventDuration), result.getSelects().getSqlSelects());
+		assertEquals(List.of(eventDuration), result.getSelects().explicitSelects());
 		assertEquals(
 				List.of(name("interval_complete", "person")),
 				result.getGroupBy().stream().map(Field::getQualifiedName).toList()
@@ -74,7 +73,7 @@ class IntervalPackingSelectTranslatorTest {
 	void shouldCompileArbitraryIntervalSelect() {
 		QueryStep predecessor = predecessor(true);
 		ColumnDateRange dateRange = predecessor.getSelects().getValidityDate().orElseThrow();
-		FieldWrapper<Integer> duration = new FieldWrapper<>(field(name("duration"), Integer.class));
+		final Field<Integer> duration = field(name("duration"), Integer.class);
 		IntervalPackingSelectPreparation preparation = IntervalPackingSelectTranslator.prepareArbitrarySelect(
 				"duration",
 				"source",
@@ -96,7 +95,7 @@ class IntervalPackingSelectTranslatorTest {
 		assertEquals(List.of(preparation.predecessor()), result.getPredecessors());
 		assertEquals("duration-interval_complete", preparation.predecessor().getCteName());
 		assertEquals(name("duration-interval_complete", "valid_from"), preparation.dateRange().getStart().getQualifiedName());
-		assertEquals(List.of(duration), result.getSelects().getSqlSelects());
+		assertEquals(List.of(duration), result.getSelects().explicitSelects());
 		assertEquals("\"duration-interval_complete\"", result.getFromTables().getFirst().toString());
 	}
 
@@ -104,7 +103,7 @@ class IntervalPackingSelectTranslatorTest {
 	void shouldExpandSingleColumnRangeBeforeCompilingArbitrarySelect() {
 		QueryStep predecessor = predecessor(true);
 		ColumnDateRange dateRange = predecessor.getSelects().getValidityDate().orElseThrow();
-		FieldWrapper<Integer> duration = new FieldWrapper<>(field(name("duration"), Integer.class));
+		final Field<Integer> duration = field(name("duration"), Integer.class);
 		SqlTables tables = new SqlTables(
 				"source",
 				Map.of(

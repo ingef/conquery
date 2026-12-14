@@ -10,16 +10,16 @@ import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.Builder;
 import lombok.Value;
+import org.jooq.Field;
 
 @Value
 @Builder(toBuilder = true)
 class DateAggregationContext implements Qualifiable<DateAggregationContext> {
 
 	SqlIdColumns ids;
-	List<SqlSelect> carryThroughSelects;
+	List<Field<?>> carryThroughSelects;
 	SqlTables dateAggregationTables;
 	DateAggregationDates dateAggregationDates;
 	@Builder.Default

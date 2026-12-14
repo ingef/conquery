@@ -3,12 +3,11 @@ package com.bakdata.conquery.sql.translate.ir;
 import java.util.List;
 import java.util.stream.Collectors;
 
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.experimental.UtilityClass;
 import org.jooq.Field;
 import org.jooq.impl.DSL;
 
-/** Utilities for rebinding translate IR fields and selects to a table or CTE qualifier. */
+/** Utilities for rebinding translate IR fields to a table or CTE qualifier. */
 @UtilityClass
 public final class QualifyingUtil {
 
@@ -16,9 +15,9 @@ public final class QualifyingUtil {
 		return DSL.field(DSL.name(qualifier, field.getName()), field.getType());
 	}
 
-	public static List<SqlSelect> qualify(List<SqlSelect> sqlSelects, String qualifier) {
-		return sqlSelects.stream()
-				.map(sqlSelect -> sqlSelect.qualify(qualifier))
+	public static List<Field<?>> qualify(List<Field<?>> fields, String qualifier) {
+		return fields.stream()
+				.<Field<?>>map(field -> qualify(field, qualifier))
 				.collect(Collectors.toList());
 	}
 }

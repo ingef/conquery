@@ -15,7 +15,6 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import org.jooq.Field;
 import org.junit.jupiter.api.Test;
 
@@ -79,7 +78,7 @@ class SelectProjectionRendererTest {
 				.ids(new SqlIdColumns(field(name("person"), String.class)))
 				.validityDate(Optional.of(validityDate))
 				.stratificationDate(Optional.of(stratificationDate))
-				.sqlSelect(new FieldWrapper<>(field(name("value"), Integer.class)))
+				.field(field(name("value"), Integer.class))
 				.build();
 	}
 

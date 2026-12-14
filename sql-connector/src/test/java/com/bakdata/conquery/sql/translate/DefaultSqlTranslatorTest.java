@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -363,6 +364,7 @@ class DefaultSqlTranslatorTest {
 		final String or = datedSql(new OrNode(operands, DateAggregationAction.MERGE, false));
 		assertTrue(or.contains("excluded-1-interval_complete"), or);
 		assertTrue(or.contains("inverted_dates"), or);
+		assertFalse(or.contains("membership-source"), or);
 	}
 
 	@Test
@@ -419,6 +421,109 @@ class DefaultSqlTranslatorTest {
 		final ResolvedQuery query = new ResolvedQuery(new EntitySchema(ENTITY_ID), root, true,
 				List.of(new ResultColumn("dates", ResultType.Primitive.DATE_RANGE)));
 		return new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT)).translate(query, new HanaTranslatorDialect()).sql();
+	}
+
+	@Test
+	void shouldAggregateMissingConnectorMarkersWithoutGroupingByThem() {
+		final ResolvedConnector first = connectorWithEventDate("first", SqlTable.of("first", "catalog", "first"),
+				new BuiltInSelects.Exists("found"));
+		final ResolvedConnector second = connectorWithEventDate("second", SqlTable.of("second", "catalog", "second"));
+		final String sql = markers(new ConceptNode("cases", List.of(first, second), List.of(), DateAggregationAction.BLOCK), "found").sql();
+
+		assertTrue(sql.contains("full outer join"), sql);
+		assertTrue(sql.contains("max(coalesce(\"OR-1\".\"found-1\", 0)) as \"found-1\""), sql);
+		assertFalse(sql.contains("membership-source"), sql);
+	}
+
+	@Test
+	void shouldKeepOriginalMarkersInOperandOrderForMixedNegation() {
+		final List<QueryNode> operands = List.of(new NegationNode(markedConcept("excluded")), markedConcept("included"));
+		for (final QueryNode logical : List.<QueryNode>of(
+				new AndNode(operands, DateAggregationAction.BLOCK, true),
+				new OrNode(operands, DateAggregationAction.BLOCK, true))) {
+			final TranslatedQuery result = markers(logical, "excluded", "included", "logical");
+			assertEquals(List.of("excluded-1", "included-1"), result.columns().stream()
+					.skip(1).limit(2).map(TranslatedColumn::sqlAlias).toList());
+			assertTrue(result.sql().contains("max(coalesce("), result.sql());
+			assertFalse(result.sql().contains("membership-source"), result.sql());
+		}
+	}
+
+	@Test
+	void shouldRecoverPartialMatchesInsideANegatedConjunction() {
+		final QueryNode both = new AndNode(List.of(markedConcept("a"), markedConcept("b")), DateAggregationAction.BLOCK, true);
+		final TranslatedQuery result = markers(new NegationNode(both), "a", "b", "both");
+		final String sql = result.sql();
+		// The anti-join still determines the IDs. A-only and B-only matches need their own grouped inputs.
+		assertTrue(sql.contains("\"primary_id\" is null"), sql);
+		assertEquals(2, Pattern.compile(" as \"matched\"").matcher(sql).results().count(), sql);
+		assertTrue(sql.contains("case when"), sql);
+		assertTrue(sql.contains("\"a-1\", 0) = 1 and"), sql);
+		assertTrue(sql.contains("\"b-1\", 0) = 1"), sql);
+		assertEquals(List.of("a-1", "b-1"), result.columns().stream().skip(1).limit(2).map(TranslatedColumn::sqlAlias).toList());
+	}
+
+	@Test
+	void shouldEvaluateNegativeSiblingsSeparatelyFromTheAntiJoin() {
+		final List<QueryNode> negative = List.of(new NegationNode(markedConcept("a")), new NegationNode(markedConcept("b")));
+		for (final QueryNode logical : List.<QueryNode>of(
+				new AndNode(negative, DateAggregationAction.BLOCK, true),
+				new OrNode(negative, DateAggregationAction.BLOCK, true))) {
+			final String sql = markers(logical, "a", "b", "logical").sql();
+			final int start = sql.lastIndexOf("case when");
+			final int end = sql.lastIndexOf("then 1");
+			assertTrue(start >= 0 && end > start, sql);
+			final String expression = sql.substring(start, end);
+			assertTrue(expression.contains(logical instanceof AndNode ? " and " : " or "), expression);
+			assertTrue(expression.contains("\"a-1\"") && expression.contains("\"b-1\""), expression);
+			assertTrue(expression.contains("not") || expression.contains("<>"), expression);
+		}
+	}
+
+	@Test
+	void shouldPreserveTheOriginalLeafMarkerUnderRootNegation() {
+		final String sql = markers(new NegationNode(markedConcept("a")), "a").sql();
+		assertTrue(sql.contains("\"primary_id\" is null"), sql);
+		assertTrue(sql.contains("\"a-1\", 0)) as \"a-1\""), sql);
+		assertFalse(sql.contains("membership-source"), sql);
+	}
+
+	@Test
+	void shouldGroupPartialMatchesBySecondaryIdAndReuseLookupsForRepeatedMarkers() {
+		final ResolvedColumn key = new ResolvedColumn("key", ENTITIES, "key", MajorTypeId.STRING, false);
+		final ResolvedConnector connector = new ResolvedConnector("cases", ENTITIES, ENTITY_ID, Optional.of(key),
+				new ResolvedValidityDate.None(), List.of(), List.of(), List.of());
+		final ConceptNode repeated = new ConceptNode("cases", List.of(connector),
+				List.of(new BuiltInSelects.Exists("case"), new BuiltInSelects.Exists("case")), DateAggregationAction.BLOCK);
+		final AndNode partial = new AndNode(List.of(repeated, new AllEntitiesNode()), DateAggregationAction.BLOCK, false);
+		final String sql = markers(new OrNode(List.of(partial, new AllEntitiesNode()), DateAggregationAction.BLOCK, false),
+				"first", "second").sql();
+		assertEquals(1, Pattern.compile(" as \"matched\"").matcher(sql).results().count(), sql);
+		assertTrue(sql.contains("\"secondary_id\" = \"membership-source"), sql);
+		assertTrue(sql.contains("\"case-1\", 0)") && sql.contains("\"case-2\", 0)"), sql);
+	}
+
+	@Test
+	void shouldRebindNegativeFieldsAfterDateInversion() {
+		final OrNode either = new OrNode(List.of(datedConcept("included"), new NegationNode(markedConcept("excluded"))),
+				DateAggregationAction.MERGE, false);
+		final ResolvedQuery query = new ResolvedQuery(new EntitySchema(ENTITY_ID), either, true, List.of(
+				new ResultColumn("dates", ResultType.Primitive.DATE_RANGE), new ResultColumn("excluded", ResultType.Primitive.BOOLEAN)));
+		final String sql = new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT)).translate(query, new HanaTranslatorDialect()).sql();
+		assertTrue(sql.contains("\"rows_left\".\"excluded-1\""), sql);
+		assertTrue(sql.contains("\"rows_right\".\"excluded-1\""), sql);
+		assertTrue(sql.contains("inverted_dates\".\"excluded-1\""), sql);
+	}
+
+	private static ConceptNode markedConcept(String name) {
+		return new ConceptNode(name, List.of(connectorWithEventDate(name, SqlTable.of(name, "catalog", name))),
+				List.of(new BuiltInSelects.Exists(name)), DateAggregationAction.MERGE);
+	}
+
+	private static TranslatedQuery markers(QueryNode node, String... columns) {
+		final ResolvedQuery query = new ResolvedQuery(new EntitySchema(ENTITY_ID), node, false,
+				Arrays.stream(columns).map(name -> new ResultColumn(name, ResultType.Primitive.BOOLEAN)).toList());
+		return new DefaultSqlTranslator(DSL.using(SQLDialect.DEFAULT)).translate(query, new HanaTranslatorDialect());
 	}
 
 	@Test

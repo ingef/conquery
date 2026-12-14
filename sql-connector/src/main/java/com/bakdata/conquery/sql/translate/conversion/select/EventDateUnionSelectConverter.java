@@ -2,33 +2,29 @@ package com.bakdata.conquery.sql.translate.conversion.select;
 
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptSqlSelects;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
-
+import org.jooq.Field;
 
 public class EventDateUnionSelectConverter {
 
-
 	public ConnectorSqlSelects connectorSelect(BuiltInSelects.EventDateUnion select, SelectConversionContext selectContext) {
 
-		FieldWrapper<?> stringAggregation = createEventDateUnionAggregation(select, selectContext);
-		ExtractingSqlSelect<?> finalSelect = stringAggregation.qualify(selectContext.tables().getPredecessor(ConceptCteStep.AGGREGATION_FILTER));
+		final Field<?> stringAggregation = createEventDateUnionAggregation(select, selectContext);
 
 		return ConnectorSqlSelects.builder()
 								  .eventDateSelect(stringAggregation)
-								  .finalSelect(finalSelect)
+								  .finalSelect(source -> QualifyingUtil.qualify(stringAggregation, source))
 								  .build();
 	}
 
-
 	public ConceptSqlSelects conceptSelect(BuiltInSelects.EventDateUnion select, SelectConversionContext selectContext) {
 
-		FieldWrapper<?> stringAggregation = createEventDateUnionAggregation(select, selectContext);
-		ExtractingSqlSelect<?> finalSelect = stringAggregation.qualify(selectContext.tables().getPredecessor(ConceptCteStep.UNIVERSAL_SELECTS));
+		final Field<?> stringAggregation = createEventDateUnionAggregation(select, selectContext);
+		final Field<?> finalSelect = QualifyingUtil.qualify(stringAggregation, selectContext.tables().getPredecessor(ConceptCteStep.UNIVERSAL_SELECTS));
 
 		return ConceptSqlSelects.builder()
 								.eventDateSelect(stringAggregation)
@@ -36,16 +32,16 @@ public class EventDateUnionSelectConverter {
 								.build();
 	}
 
-	private static FieldWrapper<?> createEventDateUnionAggregation(BuiltInSelects.EventDateUnion select, SelectConversionContext selectContext) {
+	private static Field<?> createEventDateUnionAggregation(BuiltInSelects.EventDateUnion select, SelectConversionContext selectContext) {
 
 		if (selectContext.validityDate().isEmpty()) { throw new IllegalArgumentException("Can't convert an EventDateUnionSelect without a validity date being present"); }
-		ColumnDateRange validityDate = selectContext.validityDate().get();
+		final ColumnDateRange validityDate = selectContext.validityDate().get();
 
-		TranslatorDialect functionProvider = selectContext.dialect();
-		String alias = selectContext.alias();
+		final TranslatorDialect functionProvider = selectContext.dialect();
+		final String alias = selectContext.alias();
 
-		ColumnDateRange qualified = validityDate.qualify(selectContext.tables().getPredecessor(ConceptCteStep.INTERVAL_PACKING_SELECTS));
-		return new FieldWrapper<>(functionProvider.aggregateDateRanges(qualified.getStart(), qualified.getEnd()).as(alias));
+		final ColumnDateRange qualified = validityDate.qualify(selectContext.tables().getPredecessor(ConceptCteStep.INTERVAL_PACKING_SELECTS));
+		return functionProvider.aggregateDateRanges(qualified.getStart(), qualified.getEnd()).as(alias);
 	}
 
 }

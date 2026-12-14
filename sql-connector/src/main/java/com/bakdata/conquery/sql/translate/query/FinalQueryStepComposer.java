@@ -11,8 +11,6 @@ import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.experimental.UtilityClass;
 import org.jooq.Field;
 import org.jooq.Record;
@@ -96,13 +94,10 @@ public final class FinalQueryStepComposer {
 		if (additionalStep.isEmpty()) {
 			return preFinalSelects;
 		}
-		List<SqlSelect> combinedExplicitSelects = Stream.concat(
-				preFinalSelects.getSqlSelects().stream(),
-				additionalStep.orElseThrow().getQualifiedSelects().getSqlSelects().stream()
-		).toList();
+		final Selects additional = additionalStep.orElseThrow().getQualifiedSelects();
 		return preFinalSelects.toBuilder()
-				.clearSqlSelects()
-				.sqlSelects(combinedExplicitSelects)
+				.fields(additional.getFields())
+				.existenceAliases(additional.getExistenceAliases())
 				.build();
 	}
 
@@ -126,21 +121,18 @@ public final class FinalQueryStepComposer {
 				.ids(preFinalSelects.getIds())
 				.validityDate(validityDate)
 				.stratificationDate(preFinalSelects.getStratificationDate())
-				.sqlSelects(aggregateExplicitSelects(preFinalSelects, translatorDialect))
+				.fields(aggregateExplicitSelects(preFinalSelects, translatorDialect))
 				.build();
 	}
 
-	private static List<? extends FieldWrapper<?>> aggregateExplicitSelects(
+	private static List<Field<?>> aggregateExplicitSelects(
 			Selects finalSelects,
 			TranslatorDialect translatorDialect
 	) {
-		return finalSelects.getSqlSelects().stream()
-				.flatMap(sqlSelect -> sqlSelect.aggregateForFinalQuery(translatorDialect).stream())
-				.map(FinalQueryStepComposer::toFieldWrapper)
+		return finalSelects.getFields().stream()
+				.<Field<?>>map(field -> finalSelects.isExistence(field)
+						? Selects.aggregateExistence(field)
+						: translatorDialect.anyValue(field).as(field.getName()))
 				.toList();
-	}
-
-	private static FieldWrapper<?> toFieldWrapper(Field<?> field) {
-		return new FieldWrapper<>(field);
 	}
 }

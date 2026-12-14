@@ -18,8 +18,7 @@ import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.WhereClauses;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
+import org.jooq.Field;
 import org.junit.jupiter.api.Test;
 
 class ConnectorCtePipelineAssemblerTest {
@@ -32,8 +31,8 @@ class ConnectorCtePipelineAssemblerTest {
 				field(name("events", "valid_from"), Date.class),
 				field(name("events", "valid_to"), Date.class)
 		);
-		FieldWrapper<Integer> directSelect = new FieldWrapper<>(field(name("events", "score"), Integer.class));
-		FieldWrapper<Integer> filterSelect = new FieldWrapper<>(field(name("events", "threshold"), Integer.class));
+		final Field<Integer> directSelect = field(name("events", "score"), Integer.class);
+		final Field<Integer> filterSelect = field(name("events", "threshold"), Integer.class);
 		ConnectorSqlSelects selects = ConnectorSqlSelects.builder()
 				.preprocessingSelect(directSelect)
 				.build();
@@ -66,8 +65,8 @@ class ConnectorCtePipelineAssemblerTest {
 
 	@Test
 	void shouldCollectEventSelectsAndAllAdditionalPredecessors() {
-		SqlSelect directEventSelect = new FieldWrapper<>(field(name("direct_event"), Date.class));
-		SqlSelect filterEventSelect = new FieldWrapper<>(field(name("filter_event"), Date.class));
+		final Field<Date> directEventSelect = field(name("direct_event"), Date.class);
+		final Field<Date> filterEventSelect = field(name("filter_event"), Date.class);
 		QueryStep directPredecessor = queryStep("direct_predecessor");
 		QueryStep filterPredecessor = queryStep("filter_predecessor");
 		ConnectorSqlSelects selects = ConnectorSqlSelects.builder()
@@ -98,8 +97,8 @@ class ConnectorCtePipelineAssemblerTest {
 
 	@Test
 	void shouldKeepValueSelectBesideAggregationWithAdditionalPredecessor() {
-		FieldWrapper<String> valueSelect = new FieldWrapper<>(field(name("events", "value"), String.class));
-		FieldWrapper<Integer> aggregationInput = new FieldWrapper<>(field(name("events", "amount"), Integer.class));
+		final Field<String> valueSelect = field(name("events", "value"), String.class);
+		final Field<Integer> aggregationInput = field(name("events", "amount"), Integer.class);
 		QueryStep aggregationPredecessor = queryStep("distinct_sum");
 		ConnectorSqlSelects values = ConnectorSqlSelects.builder()
 				.preprocessingSelect(valueSelect)

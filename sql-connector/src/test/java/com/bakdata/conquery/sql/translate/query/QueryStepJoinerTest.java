@@ -17,7 +17,7 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
+import org.jooq.Field;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
 import org.junit.jupiter.api.Test;
@@ -79,7 +79,6 @@ class QueryStepJoinerTest {
 		assertEquals(
 				List.of(name("first", "first_value"), name("second", "second_value")),
 				QueryStepJoiner.mergeSelects(List.of(first, second)).stream()
-						.flatMap(select -> select.toFields().stream())
 						.map(org.jooq.Field::getQualifiedName)
 						.toList()
 		);
@@ -116,7 +115,7 @@ class QueryStepJoinerTest {
 								field(name("window_start"), Date.class),
 								field(name("window_end"), Date.class)
 						)))
-						.sqlSelect(new FieldWrapper<>(field(name(valueColumn), Integer.class)))
+						.field(field(name(valueColumn), Integer.class))
 						.build())
 				.build();
 	}

@@ -13,15 +13,13 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.WhereClauses;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.ExistsSqlSelect;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import com.bakdata.conquery.sql.translate.query.interval.IntervalPackingCteStep;
 import org.jooq.Condition;
 import org.jooq.Field;
@@ -76,8 +74,7 @@ class ConnectorCteTranslatorTest {
 
 		assertEquals("preprocessing", result.getCteName());
 		assertTrue(result.getPredecessors().isEmpty());
-		assertEquals(List.of(name("score")), result.getSelects().getSqlSelects().stream()
-				.flatMap(sqlSelect -> sqlSelect.toFields().stream())
+		assertEquals(List.of(name("score")), result.getSelects().getFields().stream()
 				.map(Field::getQualifiedName)
 				.toList());
 		assertEquals(3, result.getConditions().size());
@@ -118,7 +115,7 @@ class ConnectorCteTranslatorTest {
 
 	@Test
 	void shouldCompileAggregationSelectsAndGroupByPredecessorDimensions() {
-		FieldWrapper<Integer> aggregation = new FieldWrapper<>(field(name("aggregated"), Integer.class));
+		final Field<Integer> aggregation = field(name("aggregated"), Integer.class);
 		QueryStep result = ConnectorCteTranslator.translateAggregationSelect(
 				predecessor(),
 				List.of(ConnectorSqlSelects.builder().aggregationSelect(aggregation).build()),
@@ -127,7 +124,7 @@ class ConnectorCteTranslatorTest {
 
 		assertEquals("aggregation", result.getCteName());
 		assertEquals(List.of(PREDECESSOR_NAME), result.getPredecessors().stream().map(QueryStep::getCteName).toList());
-		assertEquals(List.of(aggregation), result.getSelects().getSqlSelects());
+		assertEquals(List.of(aggregation), result.getSelects().explicitSelects());
 		assertEquals(
 				List.of(name(PREDECESSOR_NAME, "person"), name(PREDECESSOR_NAME, "stratification_start"), name(PREDECESSOR_NAME, "stratification_end")),
 				result.getGroupBy().stream().map(Field::getQualifiedName).toList()
@@ -137,12 +134,13 @@ class ConnectorCteTranslatorTest {
 	@Test
 	void shouldCompileFinalSelectsAndGroupFilters() {
 		QueryStep predecessor = predecessor();
-		FieldWrapper<Integer> extracted = new FieldWrapper<>(field(name("metric"), Integer.class));
-		ExistsSqlSelect universal = ExistsSqlSelect.withAlias("exists");
+		final Field<Integer> extracted = field(name("metric"), Integer.class);
+		final Field<Integer> universal = DSL.inline(1).as("exists");
 		Condition groupFilter = field(name("count"), Integer.class).greaterThan(2);
 		ConnectorSqlSelects sqlSelects = ConnectorSqlSelects.builder()
-				.finalSelect(extracted)
-				.finalSelect(universal)
+				.finalSelect(source -> QualifyingUtil.qualify(extracted, source))
+				.finalSelect(source -> universal)
+				.existenceAlias("exists")
 				.build();
 		SqlFilters sqlFilter = new SqlFilters(
 				ConnectorSqlSelects.none(),
@@ -160,10 +158,10 @@ class ConnectorCteTranslatorTest {
 
 		assertEquals("filtered", result.getCteName());
 		assertEquals(List.of(predecessor), result.getPredecessors());
-		List<SqlSelect> resultSelects = result.getSelects().getSqlSelects();
+		final List<Field<?>> resultSelects = result.getSelects().getFields();
 		assertEquals(
 				name(PREDECESSOR_NAME, "metric"),
-				resultSelects.getFirst().toFields().getFirst().getQualifiedName()
+				resultSelects.getFirst().getQualifiedName()
 		);
 		assertSame(universal, resultSelects.getLast());
 		assertEquals(List.of(groupFilter), result.getConditions());
@@ -182,12 +180,12 @@ class ConnectorCteTranslatorTest {
 
 	@Test
 	void shouldJoinAdditionalPredecessors() {
-		FieldWrapper<Integer> additionalSelect = new FieldWrapper<>(field(name("metric"), Integer.class));
+		final Field<Integer> additionalSelect = field(name("metric"), Integer.class);
 		QueryStep additionalPredecessor = QueryStep.builder()
 				.cteName("additional")
 				.selects(Selects.builder()
 						.ids(new SqlIdColumns(field(name("person"), String.class)))
-						.sqlSelect(additionalSelect)
+						.field(additionalSelect)
 						.build())
 				.build();
 		JoinBranchesCteInput input = new JoinBranchesCteInput(
@@ -206,8 +204,7 @@ class ConnectorCteTranslatorTest {
 		assertTrue(result.getSelects().getValidityDate().isEmpty());
 		assertEquals(
 				List.of(name("additional", "metric")),
-				result.getSelects().getSqlSelects().stream()
-						.flatMap(select -> select.toFields().stream())
+				result.getSelects().getFields().stream()
 						.map(Field::getQualifiedName)
 						.toList()
 		);
@@ -216,7 +213,7 @@ class ConnectorCteTranslatorTest {
 
 	@Test
 	void shouldJoinIntervalPackingAndEventDateSelectBranches() {
-		FieldWrapper<Integer> eventDuration = new FieldWrapper<>(field(name("event_duration"), Integer.class));
+		final Field<Integer> eventDuration = field(name("event_duration"), Integer.class);
 		JoinBranchesCteInput input = new JoinBranchesCteInput(
 				predecessor(),
 				validityDate(),
@@ -238,8 +235,7 @@ class ConnectorCteTranslatorTest {
 		);
 		assertEquals(
 				List.of(name("interval_selects", "event_duration")),
-				result.getSelects().getSqlSelects().stream()
-						.flatMap(select -> select.toFields().stream())
+				result.getSelects().getFields().stream()
 						.map(Field::getQualifiedName)
 						.toList()
 		);
@@ -260,7 +256,7 @@ class ConnectorCteTranslatorTest {
 				field(name("events", "valid_to"), Date.class)
 		);
 		ConnectorSqlSelects sqlSelects = ConnectorSqlSelects.builder()
-				.preprocessingSelect(new FieldWrapper<>(field(name("events", "score"), Integer.class).as("score")))
+				.preprocessingSelect(field(name("events", "score"), Integer.class).as("score"))
 				.build();
 		SqlFilters sqlFilters = new SqlFilters(
 				ConnectorSqlSelects.none(),

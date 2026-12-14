@@ -1,36 +1,30 @@
 package com.bakdata.conquery.sql.translate.conversion.select;
 
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
-import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
 import org.jooq.Field;
 
 final class RandomValueSelectConverter {
 
-
 	static ConnectorSqlSelects connectorSelect(BuiltInSelects.Values select, SelectConversionContext selectContext) {
 
-		SqlTables tables = selectContext.tables();
+		final SqlTables tables = selectContext.tables();
 
-		String rootTableName = tables.getRootTable();
-		String columnName = select.column().physicalName();
-		ExtractingSqlSelect<?> rootSelect = SchemaSql.select(rootTableName, select.column(), Object.class);
+		final String rootTableName = tables.getRootTable();
+		final Field<?> rootSelect = SchemaSql.field(rootTableName, select.column(), Object.class);
 
-		String alias = selectContext.alias();
-		Field<?> qualifiedRootSelect = rootSelect.qualify(tables.getPredecessor(ConceptCteStep.AGGREGATION_SELECT)).select();
-		Field<?> firstAggregation = selectContext.dialect().random(qualifiedRootSelect).as(alias);
-		FieldWrapper<?> firstAggregationSqlSelect = new FieldWrapper<>(firstAggregation, columnName);
-
-		ExtractingSqlSelect<?> finalSelect = firstAggregationSqlSelect.qualify(tables.getPredecessor(ConceptCteStep.AGGREGATION_FILTER));
+		final String alias = selectContext.alias();
+		final Field<?> qualifiedRootSelect = QualifyingUtil.qualify(rootSelect, tables.getPredecessor(ConceptCteStep.AGGREGATION_SELECT));
+		final Field<?> firstAggregation = selectContext.dialect().random(qualifiedRootSelect).as(alias);
 
 		return ConnectorSqlSelects.builder()
 								  .preprocessingSelect(rootSelect)
-								  .aggregationSelect(firstAggregationSqlSelect)
-								  .finalSelect(finalSelect)
+								  .aggregationSelect(firstAggregation)
+								  .finalSelect(source -> QualifyingUtil.qualify(firstAggregation, source))
 								  .build();
 	}
 }

@@ -18,7 +18,6 @@ import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import org.jooq.Field;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
@@ -43,6 +42,17 @@ class FinalQueryStepComposerTest {
 				.toList());
 		assertTrue(result.getSelects().getValidityDate().isPresent());
 		assertEquals(1, dialect.getAnyValueCalls());
+	}
+
+	@Test
+	void shouldAggregateOnlyExistenceAsZeroOrOne() {
+		final QueryStep source = queryStep("compiled", "nullable", false).addExistence("present");
+		final TestDialect dialect = new TestDialect();
+		final QueryStep result = FinalQueryStepComposer.compose(source, Optional.empty(), false, dialect);
+
+		final String sql = DSL.using(SQLDialect.DEFAULT).renderInlined(DSL.select(result.getSelects().getFields()));
+		assertTrue(sql.contains("max(coalesce(\"compiled\".\"present\", 0)) as \"present\""), sql);
+		assertTrue(sql.contains("any_value(\"compiled\".\"nullable\") as \"nullable\""), sql);
 	}
 
 	@Test
@@ -98,7 +108,7 @@ class FinalQueryStepComposerTest {
 		);
 
 		assertEquals(List.of(preFinalStep, additionalStep), result.getPredecessors());
-		assertEquals(2, result.getSelects().getSqlSelects().size());
+		assertEquals(2, result.getSelects().getFields().size());
 		String tableSql = DSL.using(SQLDialect.POSTGRES)
 				.select()
 				.from(result.getFromTables().getFirst())
@@ -111,7 +121,7 @@ class FinalQueryStepComposerTest {
 	private static QueryStep queryStep(String cteName, String valueColumn, boolean withValidityDate) {
 		Selects.SelectsBuilder selects = Selects.builder()
 				.ids(new SqlIdColumns(field(name("person_id"), String.class)))
-				.sqlSelect(new FieldWrapper<>(field(name(valueColumn), Integer.class)));
+				.field(field(name(valueColumn), Integer.class));
 		if (withValidityDate) {
 			selects.validityDate(Optional.of(ColumnDateRange.of(
 					field(name("valid_from"), Date.class),

@@ -4,11 +4,10 @@ import java.util.List;
 import java.util.Optional;
 
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
 import lombok.Builder;
 import lombok.Singular;
 import lombok.Value;
+import org.jooq.Field;
 
 /**
  * Intermediate projections shared by aggregate select and filter compilation.
@@ -20,10 +19,10 @@ import lombok.Value;
 public class CommonAggregationSelect<T> {
 
 	@Singular
-	List<SingleColumnSqlSelect> rootSelects;
+	List<Field<?>> rootSelects;
 
 	/** Aggregate expression whose alias identifies the result, including results computed in a separate CTE. */
-	FieldWrapper<T> groupBy;
+	Field<T> groupBy;
 
 	/** When present, this CTE already computes groupBy; do not also add it to the main aggregation selects. */
 	QueryStep additionalPredecessor;

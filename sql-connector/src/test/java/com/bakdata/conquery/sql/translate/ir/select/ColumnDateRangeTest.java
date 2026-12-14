@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import java.sql.Date;
 import java.util.List;
 
+import org.jooq.Field;
 import org.junit.jupiter.api.Test;
 
 class ColumnDateRangeTest {
@@ -18,7 +19,7 @@ class ColumnDateRangeTest {
 		assertEquals("event_validity_date", range.getAlias());
 		assertEquals("event_validity_date_start", range.getStart().getName());
 		assertEquals("event_validity_date_end", range.getEnd().getName());
-		assertEquals(List.of("event_validity_date_start", "event_validity_date_end"), range.requiredColumns());
+		assertEquals(List.of("event_validity_date_start", "event_validity_date_end"), range.toFields().stream().map(Field::getName).toList());
 	}
 
 	@Test

@@ -17,9 +17,6 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.ExistsSqlSelect;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import org.jooq.Field;
 import org.jooq.SQLDialect;
 import org.jooq.impl.DSL;
@@ -30,7 +27,7 @@ class ConceptCteTranslatorTest {
 	@Test
 	void shouldCompileIntervalSelectBranchFromResolvedConceptInput() {
 		QueryStep predecessor = queryStep("connector");
-		FieldWrapper<Integer> eventDuration = new FieldWrapper<>(field(name("event_duration"), Integer.class));
+		final Field<Integer> eventDuration = field(name("event_duration"), Integer.class);
 		ConceptSqlSelects conceptSelects = ConceptSqlSelects.builder()
 				.eventDateSelect(eventDuration)
 				.build();
@@ -53,21 +50,22 @@ class ConceptCteTranslatorTest {
 
 		assertEquals(List.of("connector", "interval_packing"), result.getPredecessors().stream().map(QueryStep::getCteName).toList());
 		QueryStep intervalPacking = result.getPredecessors().getLast();
-		assertEquals(List.of(eventDuration), intervalPacking.getSelects().getSqlSelects());
+		assertEquals(List.of(eventDuration), intervalPacking.getSelects().explicitSelects());
 	}
 
 	@Test
 	void shouldCompileUniversalConceptStep() {
-		FieldWrapper<Integer> connectorMetric = new FieldWrapper<>(field(name("connector_metric"), Integer.class));
+		final Field<Integer> connectorMetric = field(name("connector_metric"), Integer.class);
 		QueryStep predecessor = queryStep("connector", connectorMetric);
 		QueryStep additional = queryStep("additional");
 		QueryStep intervalPacking = queryStep("interval_packing");
-		FieldWrapper<Integer> conceptMetric = new FieldWrapper<>(field(name("concept_metric"), Integer.class));
-		ExistsSqlSelect universal = ExistsSqlSelect.withAlias("exists");
+		final Field<Integer> conceptMetric = field(name("concept_metric"), Integer.class);
+		final Field<Integer> universal = DSL.inline(1).as("exists");
 		ConceptSqlSelects conceptSelects = ConceptSqlSelects.builder()
 				.additionalPredecessor(Optional.of(additional))
 				.finalSelect(conceptMetric)
 				.finalSelect(universal)
+				.existenceAlias("exists")
 				.build();
 		SqlTables tables = new SqlTables(
 				"connector",
@@ -87,10 +85,10 @@ class ConceptCteTranslatorTest {
 		assertEquals("concept", result.getCteName());
 		assertEquals(List.of(predecessor, additional, intervalPacking), result.getPredecessors());
 		assertTrue(result.isNegate());
-		List<SqlSelect> sqlSelects = result.getSelects().getSqlSelects();
+		final List<Field<?>> sqlSelects = result.getSelects().getFields();
 		assertSame(conceptMetric, sqlSelects.getFirst());
 		assertSame(universal, sqlSelects.get(1));
-		assertEquals(name("connector", "connector_metric"), sqlSelects.getLast().toFields().getFirst().getQualifiedName());
+		assertEquals(name("connector", "connector_metric"), sqlSelects.getLast().getQualifiedName());
 		assertEquals(
 				List.of(
 						name("connector", "person"),
@@ -110,7 +108,7 @@ class ConceptCteTranslatorTest {
 		assertTrue(renderedFrom.contains("join \"interval_packing\""));
 	}
 
-	private static QueryStep queryStep(String cteName, SqlSelect... sqlSelects) {
+	private static QueryStep queryStep(String cteName, Field<?>... sqlSelects) {
 		return QueryStep.builder()
 				.cteName(cteName)
 				.selects(Selects.builder()
@@ -119,7 +117,7 @@ class ConceptCteTranslatorTest {
 								field(name("validity_start"), Date.class),
 								field(name("validity_end"), Date.class)
 						)))
-						.sqlSelects(List.of(sqlSelects))
+						.fields(List.of(sqlSelects))
 						.build())
 				.build();
 	}

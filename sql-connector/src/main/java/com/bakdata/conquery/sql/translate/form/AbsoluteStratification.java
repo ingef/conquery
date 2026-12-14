@@ -5,7 +5,6 @@ import static org.jooq.impl.DSL.*;
 import java.sql.Date;
 import java.util.List;
 import java.util.Optional;
-import java.util.stream.Stream;
 
 import com.bakdata.conquery.models.forms.util.Resolution;
 import com.bakdata.conquery.models.forms.util.ResolutionAndAlignment;
@@ -14,7 +13,6 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import lombok.RequiredArgsConstructor;
 import org.jooq.Condition;
@@ -52,11 +50,9 @@ class AbsoluteStratification {
 		Field<String> rowNumber = rowNumber().over().coerce(String.class);
 		SqlIdColumns ids = new SqlIdColumns(rowNumber);
 
-		FieldWrapper<Integer> seriesIndex = new FieldWrapper<>(stratificationFunctions.intSeriesField());
-
 		Selects selects = Selects.builder()
 								 .ids(ids)
-								 .sqlSelect(seriesIndex)
+								 .field(stratificationFunctions.intSeriesField())
 								 .build();
 
 		Table<Record> seriesTable = stratificationFunctions.generateIntSeries(INDEX_START, INDEX_END).asTable(SharedAliases.INDEX.getAlias());
@@ -83,21 +79,10 @@ class AbsoluteStratification {
 		Field<Date> quarterStart = stratificationFunctions.lowerBoundQuarterStart(bounds).as(SharedAliases.QUARTER_START.getAlias());
 		Field<Date> quarterEnd = stratificationFunctions.upperBoundQuarterEnd(bounds).as(SharedAliases.QUARTER_END.getAlias());
 
-		List<FieldWrapper<Date>> startDates = Stream.of(
-															indexStart,
-															yearStart,
-															yearEnd,
-															yearEndQuarterAligned,
-															quarterStart,
-															quarterEnd
-													)
-													.map(FieldWrapper::new)
-													.toList();
-
 		Selects selects = Selects.builder()
 								 .ids(baseStepSelects.getIds())
 								 .stratificationDate(Optional.of(bounds))
-								 .sqlSelects(startDates)
+								 .fields(List.of(indexStart, yearStart, yearEnd, yearEndQuarterAligned, quarterStart, quarterEnd))
 								 .build();
 
 		return QueryStep.builder()
@@ -192,7 +177,7 @@ class AbsoluteStratification {
 		);
 
 		Selects selects = indexStartSelects.toBuilder()
-										   .sqlSelect(new FieldWrapper<>(resolutionWindowCount))
+										   .field(resolutionWindowCount)
 										   .build();
 
 		return QueryStep.builder()

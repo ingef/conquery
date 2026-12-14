@@ -12,7 +12,6 @@ import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.experimental.UtilityClass;
 import org.jooq.Condition;
 import org.jooq.Field;
@@ -65,9 +64,9 @@ public final class QueryStepJoiner {
 	}
 
 	/** Merge the explicitly selected fields from the supplied query steps. */
-	public static List<SqlSelect> mergeSelects(List<QueryStep> querySteps) {
+	public static List<Field<?>> mergeSelects(List<QueryStep> querySteps) {
 		return querySteps.stream()
-				.flatMap(queryStep -> queryStep.getQualifiedSelects().getSqlSelects().stream())
+				.flatMap(queryStep -> queryStep.getQualifiedSelects().getFields().stream())
 				.toList();
 	}
 

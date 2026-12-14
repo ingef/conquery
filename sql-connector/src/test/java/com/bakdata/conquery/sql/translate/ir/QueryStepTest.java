@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.util.List;
 
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
+import org.jooq.Field;
 import org.junit.jupiter.api.Test;
 
 class QueryStepTest {
@@ -27,7 +27,7 @@ class QueryStepTest {
 	}
 
 	@Test
-	void shouldAddAnExplicitSelectWithoutChangingTheOriginalStep() {
+	void shouldAddExistenceWithoutChangingTheOriginalStep() {
 		QueryStep original = QueryStep.builder()
 				.cteName("source")
 				.selects(Selects.builder()
@@ -35,10 +35,10 @@ class QueryStepTest {
 						.build())
 				.build();
 
-		QueryStep extended = original.addSqlSelect(new FieldWrapper<>(field(name("value"), Integer.class)));
+		QueryStep extended = original.addExistence("value");
 
-		assertTrue(original.getSelects().getSqlSelects().isEmpty());
-		assertEquals(List.of("value"), extended.getSelects().explicitSelects().stream().map(org.jooq.Field::getName).toList());
+		assertTrue(original.getSelects().getFields().isEmpty());
+		assertEquals(List.of("value"), extended.getSelects().explicitSelects().stream().map(Field::getName).toList());
 	}
 
 	@Test
@@ -66,12 +66,16 @@ class QueryStepTest {
 		assertTrue(union.isNegate());
 		assertFalse(union.isGroupBy());
 		assertEquals(ProjectionMode.INDIVIDUAL, union.getProjectionMode());
+
+		final QueryStep marked = union.addExistence("found");
+		assertEquals(List.of("value", "found"), marked.getSelects().getFields().stream().map(Field::getName).toList());
+		assertEquals(marked.getSelects().getFields(), marked.getUnion().getFirst().getSelects().getFields());
 	}
 
 	private static Selects selects() {
 		return Selects.builder()
 				.ids(new SqlIdColumns(field(name("person"), String.class)))
-				.sqlSelect(new FieldWrapper<>(field(name("value"), Integer.class)))
+				.field(field(name("value"), Integer.class))
 				.build();
 	}
 }

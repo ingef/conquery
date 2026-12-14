@@ -7,12 +7,10 @@ import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.result.SqlResultEncoding;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.CteStep;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
-import com.bakdata.conquery.sql.translate.ir.SqlTables;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
 import lombok.Getter;
@@ -61,43 +59,39 @@ public class DistinctSelectConverter {
 		private final DistinctSelectCteStep predecessor;
 	}
 
-
 	public static ConnectorSqlSelects connectorSelect(BuiltInSelects.Values distinctSelect, SelectConversionContext selectContext) {
 
-		String alias = selectContext.alias();
+		final String alias = selectContext.alias();
 
-		SqlTables tables = selectContext.tables();
-		SingleColumnSqlSelect preprocessingSelect = SubstringSelect.getSubstringSelect(distinctSelect.column(), distinctSelect.substring(), selectContext.tables().getRootTable(), alias);
+		final Field<String> preprocessingSelect = SubstringSelect.getSubstringSelect(distinctSelect.column(), distinctSelect.substring(), selectContext.tables().getRootTable(), alias);
 
-		QueryStep distinctSelectCte = createDistinctSelectCte(preprocessingSelect, alias, selectContext);
-		QueryStep aggregatedCte = createAggregationCte(selectContext, preprocessingSelect, distinctSelectCte, alias);
-
-		SingleColumnSqlSelect finalSelect = preprocessingSelect.qualify(tables.cteName(ConceptCteStep.AGGREGATION_FILTER));
+		final QueryStep distinctSelectCte = createDistinctSelectCte(preprocessingSelect, alias, selectContext);
+		final QueryStep aggregatedCte = createAggregationCte(selectContext, preprocessingSelect, distinctSelectCte, alias);
 
 		return ConnectorSqlSelects.builder()
 								  .preprocessingSelect(preprocessingSelect)
 								  .additionalPredecessor(Optional.of(aggregatedCte))
-								  .finalSelect(finalSelect)
+								  .finalSelect(source -> QualifyingUtil.qualify(preprocessingSelect, source))
 								  .build();
 	}
 
 	private static QueryStep createAggregationCte(
 			SelectConversionContext selectContext,
-			SingleColumnSqlSelect preprocessingSelect,
+			Field<String> preprocessingSelect,
 			QueryStep distinctSelectCte,
 			String alias
 	) {
-		TranslatorDialect functionProvider = selectContext.dialect();
-		Field<String> castedColumn = functionProvider.castToString(
-				preprocessingSelect.qualify(distinctSelectCte.getCteName()).select());
-		Field<String> aggregatedColumn = functionProvider.stringAggregation(castedColumn, DSL.toChar(SqlResultEncoding.UNIT_SEPARATOR), List.of(castedColumn))
+		final TranslatorDialect functionProvider = selectContext.dialect();
+		final Field<String> castedColumn = functionProvider.castToString(
+				QualifyingUtil.qualify(preprocessingSelect, distinctSelectCte.getCteName()));
+		final Field<String> aggregatedColumn = functionProvider.stringAggregation(castedColumn, DSL.toChar(SqlResultEncoding.UNIT_SEPARATOR), List.of(castedColumn))
 														 .as(alias);
 
-		SqlIdColumns ids = distinctSelectCte.getQualifiedSelects().getIds();
+		final SqlIdColumns ids = distinctSelectCte.getQualifiedSelects().getIds();
 
-		Selects selects = Selects.builder()
+		final Selects selects = Selects.builder()
 								 .ids(ids)
-								 .sqlSelect(new FieldWrapper<>(aggregatedColumn))
+								 .field(aggregatedColumn)
 								 .build();
 
 		return QueryStep.builder()
@@ -110,19 +104,19 @@ public class DistinctSelectConverter {
 	}
 
 	private static QueryStep createDistinctSelectCte(
-			SingleColumnSqlSelect preprocessingSelect,
+			Field<String> preprocessingSelect,
 			String alias,
 			SelectConversionContext selectContext
 	) {
 		// values to aggregate must be event-filtered first
-		String preprocessingTable = selectContext.tables().cteName(ConceptCteStep.PREPROCESSING);
-		SingleColumnSqlSelect qualified = preprocessingSelect.qualify(preprocessingTable);
+		final String preprocessingTable = selectContext.tables().cteName(ConceptCteStep.PREPROCESSING);
+		final Field<String> qualified = QualifyingUtil.qualify(preprocessingSelect, preprocessingTable);
 
-		SqlIdColumns ids = selectContext.ids().qualify(preprocessingTable);
+		final SqlIdColumns ids = selectContext.ids().qualify(preprocessingTable);
 
-		Selects selects = Selects.builder()
+		final Selects selects = Selects.builder()
 								 .ids(ids)
-								 .sqlSelect(qualified)
+								 .field(qualified)
 								 .build();
 
 		return QueryStep.builder()

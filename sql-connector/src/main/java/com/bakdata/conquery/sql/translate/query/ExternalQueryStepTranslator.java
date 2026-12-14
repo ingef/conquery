@@ -3,7 +3,6 @@ package com.bakdata.conquery.sql.translate.query;
 import static org.jooq.impl.DSL.name;
 import static org.jooq.impl.DSL.table;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 
@@ -17,8 +16,6 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import lombok.experimental.UtilityClass;
 import org.jooq.Field;
@@ -121,15 +118,15 @@ public final class ExternalQueryStepTranslator {
 		SqlIdColumns ids = new SqlIdColumns(
 				translatorDialect.externalId(entity.entityId()).as(SharedAliases.PRIMARY_COLUMN.getAlias())
 		);
-		List<SqlSelect> values = new ArrayList<>(valueColumns.size());
+		final Selects.SelectsBuilder selects = Selects.builder().ids(ids);
 		for (String valueColumn : valueColumns) {
 			Field<?> expression = translatorDialect.externalStringValues(
 					entity.values().getOrDefault(valueColumn, List.of())
 			);
 			Name alias = name(valueColumn.replace(' ', '_'));
-			values.add(new FieldWrapper<>(expression.as(alias)));
+			selects.field(expression.as(alias));
 		}
-		return literalRow(Selects.builder().ids(ids).sqlSelects(values).build(), translatorDialect);
+		return literalRow(selects.build(), translatorDialect);
 	}
 
 	private static QueryStep literalRow(Selects selects, TranslatorDialect translatorDialect) {

@@ -43,8 +43,16 @@ class LogicalQueryStepTranslatorTest {
 	void shouldAddExistsProjectionForSingleChild() {
 		QueryStep compiled = translate(List.of(queryStep("child")), JoinMode.INNER, true);
 
-		assertEquals(1, compiled.getSelects().getSqlSelects().size());
+		assertEquals(1, compiled.getSelects().getFields().size());
 		assertEquals("child", compiled.getSelects().explicitSelects().getFirst().getName());
+	}
+
+	@Test
+	void shouldKeepBothMarkersWhenLogicalNodesShareASingleChild() {
+		final QueryStep child = queryStep("child").addExistence("child");
+		final QueryStep compiled = translate(List.of(child), JoinMode.INNER, true);
+
+		assertEquals(2, compiled.getSelects().explicitSelects().stream().map(Field::getName).distinct().count());
 	}
 
 	@Test

@@ -20,7 +20,6 @@ import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.ValidityDateRequirement;
 import com.bakdata.conquery.sql.translate.rendering.QueryStepRenderer;
@@ -87,15 +86,15 @@ public final class TableExportSqlTranslator {
 		SqlIdColumns ids = new SqlIdColumns(SchemaSql.field(value.primaryId(), String.class));
 		ColumnDateRange validity = validityDate(value.validityDate(), dialect);
 		String cteName = names.legacyConceptConnectorName(value.conceptName(), value.connectorName());
-		List<FieldWrapper<?>> output = new java.util.ArrayList<>();
-		output.add(new FieldWrapper<>(inline(value.source()).as(SharedAliases.SOURCE.getAlias())));
+		final List<Field<?>> output = new java.util.ArrayList<>();
+		output.add(inline(value.source()).as(SharedAliases.SOURCE.getAlias()));
 		for (int index = 1; index < value.outputColumns().size(); index++) {
 			int outputIndex = index;
 			Optional<ResolvedColumn> column = value.outputColumns().get(index);
 			Field<?> field = column.<Field<?>>map(resolved -> SchemaSql.field(resolved, Object.class)
 					.as(resolved.physicalName() + "-" + outputIndex))
 					.orElseGet(() -> inline(null, Object.class).as("null-" + outputIndex));
-			output.add(new FieldWrapper<>(field));
+			output.add(field);
 		}
 		Selects selects = reusable
 				? Selects.builder()
@@ -103,7 +102,7 @@ public final class TableExportSqlTranslator {
 					.validityDate(requirement == ValidityDateRequirement.PACKED
 							? Optional.of(validity.asValidityDateRange(cteName)) : Optional.empty())
 					.build()
-				: Selects.builder().ids(ids).validityDate(Optional.of(validity)).sqlSelects(output).build();
+				: Selects.builder().ids(ids).validityDate(Optional.of(validity)).fields(output).build();
 		Table<Record> source = SchemaSql.table(value.table());
 		Table<Record> prerequisiteTable = org.jooq.impl.DSL.table(org.jooq.impl.DSL.name(prerequisite.getCteName()));
 		List<Condition> joins = new java.util.ArrayList<>(ids.join(prerequisite.getQualifiedSelects().getIds()));

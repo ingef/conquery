@@ -10,6 +10,7 @@ import com.bakdata.conquery.sql.translate.conversion.aggregation.AggregationConv
 import com.bakdata.conquery.sql.translate.conversion.aggregation.ConnectorAggregationPlan;
 import com.bakdata.conquery.sql.translate.conversion.aggregation.ResolvedAggregationConverter;
 import com.bakdata.conquery.sql.translate.ir.Conditions;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.WhereClauses;
 import com.bakdata.conquery.sql.translate.query.concept.CommonAggregationSelect;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
@@ -70,13 +71,13 @@ class BuiltInAggregationFilterConverters {
 			BuiltInFilters.AggregationRange filter,
 			CommonAggregationSelect<?> aggregation
 	) {
-		if (!Number.class.isAssignableFrom(aggregation.getGroupBy().select().getType())) {
+		if (!Number.class.isAssignableFrom(aggregation.getGroupBy().getType())) {
 			throw new IllegalArgumentException("Aggregation range filters require a numeric aggregation result");
 		}
 
 		return WhereClauses.builder()
 				.groupFilter(source -> Conditions.inclusiveRange(
-						aggregation.getGroupBy().qualify(source).select().coerce(BigDecimal.class), filter.range()))
+						QualifyingUtil.qualify(aggregation.getGroupBy(), source).coerce(BigDecimal.class), filter.range()))
 				.build();
 	}
 }

@@ -43,7 +43,7 @@ class MergeCte extends DateAggregationCte {
 		Selects overlapSelects = Selects.builder()
 										.ids(context.getIds())
 										.validityDate(Optional.of(overlapValidityDate))
-										.sqlSelects(context.getCarryThroughSelects())
+										.fields(context.getCarryThroughSelects())
 										.build();
 
 		return QueryStep.builder()
@@ -68,7 +68,7 @@ class MergeCte extends DateAggregationCte {
 		Selects selects = Selects.builder()
 								 .ids(context.getIds())
 								 .validityDate(Optional.of(selectedValidityDate))
-								 .sqlSelects(context.getCarryThroughSelects())
+								 .fields(context.getCarryThroughSelects())
 								 .build();
 
 		return QueryStep.builder()

@@ -7,8 +7,8 @@ import java.util.stream.Stream;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.experimental.UtilityClass;
+import org.jooq.Field;
 import org.jooq.Record;
 import org.jooq.Table;
 
@@ -39,7 +39,7 @@ public class ConnectorCtePipelineAssembler {
 				filters,
 				stratificationTable
 		);
-		List<SqlSelect> eventDateSelects = selects.stream()
+		final List<Field<?>> eventDateSelects = selects.stream()
 				.flatMap(sqlSelects -> sqlSelects.getEventDateSelects().stream())
 				.toList();
 		List<QueryStep> additionalPredecessors = allSqlSelects.stream()

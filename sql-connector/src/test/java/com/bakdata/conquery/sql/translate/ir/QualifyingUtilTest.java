@@ -6,8 +6,6 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import java.util.List;
 
-import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import org.jooq.Field;
 import org.junit.jupiter.api.Test;
 
@@ -23,10 +21,10 @@ class QualifyingUtilTest {
 
 	@Test
 	void shouldQualifySelectLists() {
-		SqlSelect select = new ExtractingSqlSelect<>("source", "result", Integer.class);
+		final Field<Integer> select = field(name("source", "result"), Integer.class);
 
-		List<SqlSelect> qualified = QualifyingUtil.qualify(List.of(select), "query_step");
+		final List<Field<?>> qualified = QualifyingUtil.qualify(List.of(select), "query_step");
 
-		assertEquals(name("query_step", "result"), qualified.getFirst().toFields().getFirst().getQualifiedName());
+		assertEquals(name("query_step", "result"), qualified.getFirst().getQualifiedName());
 	}
 }

@@ -41,7 +41,6 @@ import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.WhereClauses;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.concept.CommonAggregationSelect;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
@@ -194,7 +193,7 @@ class ResolvedFilterConverterTest {
 
 		SqlFilters result = converter.convert(filter, CONTEXT);
 
-		assertGroupFilter(result, result.getSelects().getAggregationSelects().getFirst().toFields().getFirst(),
+		assertGroupFilter(result, result.getSelects().getAggregationSelects().getFirst(),
 				field -> field.ge(2));
 	}
 
@@ -204,7 +203,7 @@ class ResolvedFilterConverterTest {
 				"distinct event count", new CountAggregation(STRING_COLUMN, List.of(STRING_COLUMN)), NumberRange.closed(2, 8)
 		), CONTEXT);
 
-		final Field<?> groupedCount = result.getSelects().getAggregationSelects().getFirst().toFields().getFirst();
+		final Field<?> groupedCount = result.getSelects().getAggregationSelects().getFirst();
 		final String sql = DSL.using(SQLDialect.DEFAULT).renderInlined(DSL.select(groupedCount));
 		assertTrue(sql.contains("nullif(count(distinct \"preprocessing\".\"event_code\"), 0)"), sql);
 		assertGroupFilter(result, groupedCount, field -> field.ge(2).and(field.le(8)));
@@ -239,7 +238,7 @@ class ResolvedFilterConverterTest {
 				"distinct total", new SumAggregation(NUMBER_COLUMN, Optional.empty(), List.of(STRING_COLUMN)), NumberRange.closed(2, 8)
 		), CONTEXT);
 
-		assertGroupFilter(result, result.getSelects().getAggregationSelects().getFirst().toFields().getFirst(),
+		assertGroupFilter(result, result.getSelects().getAggregationSelects().getFirst(),
 				field -> field.ge(2).and(field.le(8)));
 	}
 
@@ -250,15 +249,15 @@ class ResolvedFilterConverterTest {
 		), CONTEXT);
 
 		final Field<?> duration = result.getSelects().getAdditionalPredecessor().orElseThrow()
-				.getSelects().getSqlSelects().getFirst().toFields().getFirst();
+				.getSelects().explicitSelects().getFirst();
 		assertGroupFilter(result, duration, field -> field.le(10));
 	}
 
 	@Test
 	void shouldDispatchCustomAggregationInsideRangeFilter() {
-		FieldWrapper<Integer> value = new FieldWrapper<>(DSL.inline(42).as("custom-1"));
+		final Field<Integer> value = DSL.inline(42).as("custom-1");
 		QueryStep predecessor = QueryStep.builder().cteName("custom_result")
-				.selects(Selects.builder().ids(CONTEXT.ids()).sqlSelect(value).build()).build();
+				.selects(Selects.builder().ids(CONTEXT.ids()).field(value).build()).build();
 		ResolvedAggregationConverter custom = new ResolvedAggregationConverter(List.of(
 				new Converter<ExtensionAggregation, CommonAggregationSelect<?>, AggregationConversionContext>() {
 					@Override
@@ -279,7 +278,7 @@ class ResolvedFilterConverterTest {
 
 		assertSame(predecessor, result.getSelects().getAdditionalPredecessor().orElseThrow());
 		assertTrue(result.getSelects().getAggregationSelects().isEmpty());
-		assertGroupFilter(result, value.select(), field -> field.ge(1));
+		assertGroupFilter(result, value, field -> field.ge(1));
 	}
 
 	@Test
@@ -293,7 +292,7 @@ class ResolvedFilterConverterTest {
 
 					@Override
 					public CommonAggregationSelect<?> convert(ExtensionAggregation input, AggregationConversionContext context) {
-						return CommonAggregationSelect.<String>builder().groupBy(new FieldWrapper<>(DSL.inline("flag").as(context.alias()))).build();
+						return CommonAggregationSelect.<String>builder().groupBy(DSL.inline("flag").as(context.alias())).build();
 					}
 				}
 		));

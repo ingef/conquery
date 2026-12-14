@@ -11,9 +11,7 @@ import com.bakdata.conquery.sql.translate.ir.JoinMode;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
-import com.bakdata.conquery.sql.translate.ir.select.AliasedColumnSqlSelect;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import com.bakdata.conquery.sql.translate.query.QueryStepJoiner;
 import com.bakdata.conquery.sql.translate.query.interval.AnsiSqlIntervalPacker;
 import com.bakdata.conquery.sql.translate.query.interval.IntervalPackingContext;
@@ -51,7 +49,7 @@ public class ConnectorCteTranslator {
 
 	static QueryStep translatePreprocessing(PreprocessingCteInput input, String cteName, boolean withIntervalPacking) {
 		final Optional<ColumnDateRange> validity = withIntervalPacking ? Optional.of(input.validityDate()) : Optional.empty();
-		List<SqlSelect> preprocessingSelects = input.sqlSelects().stream()
+		final List<Field<?>> preprocessingSelects = input.sqlSelects().stream()
 				.flatMap(selects -> selects.getPreprocessingSelects().stream())
 				.toList();
 		List<Condition> conditions = input.sqlFilters().stream()
@@ -70,7 +68,7 @@ public class ConnectorCteTranslator {
 			Selects selects = Selects.builder()
 					.ids(input.ids())
 					.validityDate(validity)
-					.sqlSelects(preprocessingSelects)
+					.fields(preprocessingSelects)
 					.build();
 			return QueryStep.builder()
 					.cteName(cteName)
@@ -100,7 +98,7 @@ public class ConnectorCteTranslator {
 				.ids(stratificationSelects.getIds())
 				.validityDate(validity)
 				.stratificationDate(stratificationSelects.getStratificationDate())
-				.sqlSelects(preprocessingSelects)
+				.fields(preprocessingSelects)
 				.build();
 
 		return QueryStep.builder()
@@ -117,7 +115,7 @@ public class ConnectorCteTranslator {
 			List<ConnectorSqlSelects> sqlSelects,
 			String cteName
 	) {
-		List<SqlSelect> aggregationSelects = sqlSelects.stream()
+		final List<Field<?>> aggregationSelects = sqlSelects.stream()
 				.flatMap(selects -> selects.getAggregationSelects().stream())
 				.toList();
 
@@ -127,10 +125,10 @@ public class ConnectorCteTranslator {
 		Selects selects = Selects.builder()
 				.ids(ids)
 				.stratificationDate(stratificationDate)
-				.sqlSelects(aggregationSelects)
+				.fields(aggregationSelects)
 				.build();
 
-		List<Field<?>> groupByFields = Stream.concat(
+		final List<Field<?>> groupByFields = Stream.concat(
 				ids.toFields().stream(),
 				stratificationDate.stream().flatMap(range -> range.toFields().stream())
 		).toList();
@@ -151,15 +149,16 @@ public class ConnectorCteTranslator {
 			String cteName
 	) {
 		Selects predecessorSelects = predecessor.getQualifiedSelects();
-		List<SqlSelect> finalSelects = sqlSelects.stream()
+		final List<Field<?>> finalSelects = sqlSelects.stream()
 				.flatMap(selects -> selects.getFinalSelects().stream())
-				.map(sqlSelect -> qualifyFinalSelect(sqlSelect, predecessor.getCteName()))
+				.<Field<?>>map(projection -> projection.apply(predecessor.getCteName()))
 				.toList();
 		Selects selects = Selects.builder()
 				.ids(predecessorSelects.getIds())
 				.stratificationDate(predecessorSelects.getStratificationDate())
 				.validityDate(predecessorSelects.getValidityDate())
-				.sqlSelects(finalSelects)
+				.fields(finalSelects)
+				.existenceAliases(sqlSelects.stream().flatMap(s -> s.getExistenceAliases().stream()).toList())
 				.build();
 
 		List<Condition> conditions = sqlFilters.stream()
@@ -208,7 +207,7 @@ public class ConnectorCteTranslator {
 				.ids(QueryStepJoiner.coalesceIds(queriesToJoin))
 				.stratificationDate(input.predecessor().getQualifiedSelects().getStratificationDate())
 				.validityDate(validityDate)
-				.sqlSelects(QueryStepJoiner.mergeSelects(queriesToJoin))
+				.fields(QueryStepJoiner.mergeSelects(queriesToJoin))
 				.build();
 
 		return QueryStep.builder()
@@ -251,12 +250,5 @@ public class ConnectorCteTranslator {
 			);
 			default -> throw new IllegalArgumentException("Not a connector pipeline step: %s".formatted(cteStep));
 		};
-	}
-
-	private static SqlSelect qualifyFinalSelect(SqlSelect sqlSelect, String predecessorName) {
-		if (sqlSelect instanceof AliasedColumnSqlSelect<?> aliased) {
-			return aliased.qualifySource(predecessorName);
-		}
-		return sqlSelect.isUniversal() ? sqlSelect : sqlSelect.qualify(predecessorName);
 	}
 }

@@ -1,6 +1,5 @@
 package com.bakdata.conquery.sql.translate.query.aggregation;
 
-import java.util.ArrayList;
 import java.util.Optional;
 
 import com.bakdata.conquery.sql.translate.ir.PartitioningUtil;
@@ -8,8 +7,6 @@ import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import org.jooq.Field;
 import org.jooq.impl.DSL;
 
@@ -29,13 +26,11 @@ class RowNumberCte extends DateAggregationCte {
 		Field<Integer> rowNumber = DSL.rowNumber().over(PartitioningUtil.partitionBy(ids).orderBy(aggregatedValidityDate.getStart()))
 									  .as(ROW_NUMBER_FIELD_NAME);
 
-		ArrayList<SqlSelect> selects = new ArrayList<>(context.getCarryThroughSelects());
-		selects.add(new FieldWrapper<>(rowNumber));
-
 		Selects rowNumberSelects = Selects.builder()
 										  .ids(ids)
 										  .validityDate(Optional.of(aggregatedValidityDate))
-										  .sqlSelects(selects)
+										  .fields(context.getCarryThroughSelects())
+										  .field(rowNumber)
 										  .build();
 
 		return QueryStep.builder()

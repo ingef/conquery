@@ -3,6 +3,7 @@ package com.bakdata.conquery.sql.translate.ir.select;
 import java.sql.Date;
 import java.util.List;
 
+import com.bakdata.conquery.sql.translate.ir.Qualifiable;
 import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import lombok.AccessLevel;
 import lombok.Getter;
@@ -14,7 +15,7 @@ import org.jooq.impl.DSL;
 /** A two-column date-range representation used by translate transformations. */
 @Getter
 @RequiredArgsConstructor(access = AccessLevel.PRIVATE)
-public final class ColumnDateRange implements SqlSelect {
+public final class ColumnDateRange implements Qualifiable<ColumnDateRange> {
 
 	private static final String VALIDITY_DATE_COLUMN_NAME_SUFFIX = "_validity_date";
 	private static final String START_SUFFIX = "_start";
@@ -36,7 +37,6 @@ public final class ColumnDateRange implements SqlSelect {
 		return as(alias + VALIDITY_DATE_COLUMN_NAME_SUFFIX);
 	}
 
-	@Override
 	public List<Field<?>> toFields() {
 		return List.of(start, end);
 	}
@@ -48,14 +48,6 @@ public final class ColumnDateRange implements SqlSelect {
 				QualifyingUtil.qualify(end, qualifier),
 				alias
 		);
-	}
-
-	@Override
-	public List<String> requiredColumns() {
-		return toFields().stream()
-				.map(Field::getName)
-				.distinct()
-				.toList();
 	}
 
 	public ColumnDateRange as(String alias) {

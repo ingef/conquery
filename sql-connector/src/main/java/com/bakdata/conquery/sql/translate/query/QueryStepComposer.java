@@ -13,13 +13,13 @@ import com.bakdata.conquery.models.query.DateAggregationAction;
 import com.bakdata.conquery.sql.model.schema.EntitySchema;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.JoinMode;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.aggregation.DateAggregationDates;
 import com.bakdata.conquery.sql.translate.query.aggregation.DateAggregationTranslator;
@@ -60,7 +60,8 @@ public final class QueryStepComposer {
 		Selects selects = Selects.builder()
 				.ids(new SqlIdColumns(allIdsPrimaryColumn))
 				.validityDate(validityDate.map(dateRange -> dateRange.asValidityDateRange(cteName)))
-				.sqlSelects(queryStep.getQualifiedSelects().getSqlSelects())
+				.fields(queryStep.getQualifiedSelects().getFields())
+				.existenceAliases(queryStep.getSelects().getExistenceAliases())
 				.build();
 
 		return QueryStep.builder()
@@ -83,18 +84,16 @@ public final class QueryStepComposer {
 		if (queriesToJoin.isEmpty()) {
 			throw new IllegalArgumentException("Need at least one query step to compose");
 		}
-		if (queriesToJoin.stream().anyMatch(QueryStep::isNegate)) {
-			return joinStepsContainingNegation(
-					queriesToJoin,
-					logicalOperation,
-					dateAggregationAction,
-					entitySchema,
-					translatorDialect,
-					nameGenerator
-			);
+		final QueryStep joined = queriesToJoin.stream().anyMatch(QueryStep::isNegate)
+				? joinStepsContainingNegation(queriesToJoin, logicalOperation, dateAggregationAction, entitySchema, translatorDialect, nameGenerator)
+				: doJoin(queriesToJoin, logicalOperation, dateAggregationAction, translatorDialect, nameGenerator);
+		final List<String> aliases = queriesToJoin.stream()
+				.flatMap(step -> step.getSelects().getExistenceAliases().stream())
+				.toList();
+		if (aliases.isEmpty() || queriesToJoin.size() == 1) {
+			return joined;
 		}
-
-		return doJoin(queriesToJoin, logicalOperation, dateAggregationAction, translatorDialect, nameGenerator);
+		return joined.toBuilder().selects(joined.getSelects().toBuilder().existenceAliases(aliases).build()).build();
 	}
 
 	private static QueryStep doJoin(
@@ -110,7 +109,7 @@ public final class QueryStepComposer {
 
 		String joinedNodeName = nameGenerator.joinedNodeName(logicalOperation);
 		SqlIdColumns ids = QueryStepJoiner.coalesceIds(queriesToJoin);
-		List<SqlSelect> mergedSelects = QueryStepJoiner.mergeSelects(queriesToJoin);
+		final List<Field<?>> mergedSelects = QueryStepJoiner.mergeSelects(queriesToJoin);
 		TableLike<Record> joinedTable = QueryStepJoiner.join(queriesToJoin, logicalOperation);
 
 		QueryStep.QueryStepBuilder joinedStepBuilder = QueryStep.builder()
@@ -183,9 +182,15 @@ public final class QueryStepComposer {
 				nameGenerator
 		);
 
-		Selects.SelectsBuilder selects = nonNegateJoined.getQualifiedSelects()
-				.toBuilder()
-				.sqlSelects(QueryStepJoiner.mergeSelects(List.of(nonNegateJoined, negateJoined)));
+		if (logicalOperation == JoinMode.FULL_OUTER) {
+			negateJoined = DateAggregationTranslator.invert(negateJoined, translatorDialect, nameGenerator);
+		}
+		// The two groups may be in a different order than the requested result columns.
+		final Selects.SelectsBuilder selects = nonNegateJoined.getQualifiedSelects().toBuilder().clearFields();
+		for (final QueryStep child : queriesToJoin) {
+			final String source = (child.isNegate() ? negateJoined : nonNegateJoined).getCteName();
+			selects.fields(QualifyingUtil.qualify(child.getSelects().getFields(), source));
+		}
 
 		if (logicalOperation == JoinMode.INNER) {
 			Table<?> joinedTable = table(name(nonNegateJoined.getCteName()))
@@ -202,7 +207,6 @@ public final class QueryStepComposer {
 					.build();
 		}
 
-		negateJoined = DateAggregationTranslator.invert(negateJoined, translatorDialect, nameGenerator);
 		Field<String> allIdsPrimaryColumn = SchemaSql.field(entitySchema.primaryId(), String.class);
 		Field<String> negatePrimaryColumn = negateJoined.getQualifiedSelects().getIds().getPrimaryColumn();
 		Field<String> nonNegatePrimaryColumn = nonNegateJoined.getQualifiedSelects().getIds().getPrimaryColumn();
@@ -218,7 +222,7 @@ public final class QueryStepComposer {
 
 		Field<String> coalescedId = DSL.coalesce(nonNegatePrimaryColumn, allIdsPrimaryColumn)
 				.as(SharedAliases.PRIMARY_COLUMN.getAlias());
-		selects = selects
+		selects
 				.ids(new SqlIdColumns(coalescedId))
 				.validityDate(Optional.of(merged));
 
@@ -239,7 +243,7 @@ public final class QueryStepComposer {
 
 	private static QueryStep buildJoinedStep(
 			SqlIdColumns ids,
-			List<SqlSelect> mergedSelects,
+			List<Field<?>> mergedSelects,
 			Optional<ColumnDateRange> validityDate,
 			Optional<ColumnDateRange> stratificationDate,
 			QueryStep.QueryStepBuilder builder
@@ -248,21 +252,21 @@ public final class QueryStepComposer {
 				.ids(ids)
 				.stratificationDate(stratificationDate)
 				.validityDate(validityDate)
-				.sqlSelects(mergedSelects)
+				.fields(mergedSelects)
 				.build();
 		return builder.selects(selects).build();
 	}
 
 	private static QueryStep buildStepAndAggregateDates(
 			SqlIdColumns ids,
-			List<SqlSelect> mergedSelects,
+			List<Field<?>> mergedSelects,
 			QueryStep.QueryStepBuilder builder,
 			DateAggregationDates dateAggregationDates,
 			DateAggregationAction dateAggregationAction,
 			TranslatorDialect translatorDialect,
 			SqlNameGenerator nameGenerator
 	) {
-		List<SqlSelect> withAllValidityDates = new ArrayList<>(mergedSelects);
+		final List<Field<?>> withAllValidityDates = new ArrayList<>(mergedSelects);
 		withAllValidityDates.addAll(dateAggregationDates.allStartsAndEnds());
 		QueryStep joinedStep = buildJoinedStep(ids, withAllValidityDates, Optional.empty(), Optional.empty(), builder);
 

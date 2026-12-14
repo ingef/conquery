@@ -8,11 +8,11 @@ import java.util.stream.IntStream;
 import com.bakdata.conquery.sql.model.operation.BuiltInSelects;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.ir.CteStep;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.Selects;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import com.bakdata.conquery.sql.translate.naming.SqlNameGenerator;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptSqlSelects;
 import com.bakdata.conquery.sql.translate.query.concept.ConnectorSqlSelects;
@@ -35,16 +35,15 @@ public class ConceptColumnSelectConverter {
 		private final String suffix;
 	}
 
-
 	public ConnectorSqlSelects connectorSelect(BuiltInSelects.ConceptValues select, SelectConversionContext context) {
 		return ConnectorSqlSelects.builder().preprocessingSelects(IntStream.range(0, select.columns().size())
 				.mapToObj(index -> {
-					ResolvedColumn column = select.columns().get(index);
-					SelectConversionContext.ConceptColumnSource source = preparedSource(context, index);
+					final ResolvedColumn column = select.columns().get(index);
+					final SelectConversionContext.ConceptColumnSource source = preparedSource(context, index);
 					if (source != null) {
-						return new FieldWrapper<>(source.value().as(select.asIds() ? context.alias() : column.physicalName()));
+						return source.value().as(select.asIds() ? context.alias() : column.physicalName());
 					}
-					return SchemaSql.select(SchemaSql.tableName(column.table()).last(), column, Object.class);
+					return SchemaSql.field(SchemaSql.tableName(column.table()).last(), column, Object.class);
 				})
 				.toList()).build();
 	}
@@ -60,21 +59,20 @@ public class ConceptColumnSelectConverter {
 		else {
 			connectorIndexes = IntStream.range(0, select.columns().size()).boxed().toList();
 		}
-		SqlNameGenerator nameGenerator = selectContext.nameGenerator();
-		String alias = selectContext.alias();
-		QueryStep unionStep = createUnionConnectorConnectorsStep(select.columns(), connectorIndexes, alias, selectContext);
+		final SqlNameGenerator nameGenerator = selectContext.nameGenerator();
+		final String alias = selectContext.alias();
+		final QueryStep unionStep = createUnionConnectorConnectorsStep(select.columns(), connectorIndexes, alias, selectContext);
 
 		final Field<String> unionedColumn = DSL.field(DSL.name(unionStep.getCteName(), alias), String.class);
-		final FieldWrapper<?> conceptColumnSelect = new FieldWrapper<>(
-				selectContext.dialect().aggregateConceptValues(unionedColumn, select.asIds()).as(alias));
-		Selects unionStepSelects = unionStep.getQualifiedSelects();
-		Selects selects = Selects.builder()
+		final Field<?> conceptColumnSelect = selectContext.dialect().aggregateConceptValues(unionedColumn, select.asIds()).as(alias);
+		final Selects unionStepSelects = unionStep.getQualifiedSelects();
+		final Selects selects = Selects.builder()
 								 .ids(unionStepSelects.getIds())
-								 .sqlSelect(conceptColumnSelect)
+								 .field(conceptColumnSelect)
 								 .build();
 
-		String aggregateCteName = nameGenerator.cteStepName(CONCEPT_COLUMN_STEPS.AGGREGATED, alias);
-		QueryStep aggregateStep = QueryStep.builder()
+		final String aggregateCteName = nameGenerator.cteStepName(CONCEPT_COLUMN_STEPS.AGGREGATED, alias);
+		final QueryStep aggregateStep = QueryStep.builder()
 										   .cteName(aggregateCteName)
 										   .selects(selects)
 										   .fromTable(QueryStep.toTableLike(unionStep.getCteName()))
@@ -84,7 +82,7 @@ public class ConceptColumnSelectConverter {
 
 		return ConceptSqlSelects.builder()
 								.additionalPredecessor(Optional.of(aggregateStep))
-								.finalSelect(conceptColumnSelect.qualify(aggregateCteName))
+								.finalSelect(QualifyingUtil.qualify(conceptColumnSelect, aggregateCteName))
 								.build();
 	}
 
@@ -94,10 +92,10 @@ public class ConceptColumnSelectConverter {
 			String alias,
 			SelectConversionContext selectContext
 	) {
-		List<QueryStep> unionSteps = connectorIndexes.stream()
+		final List<QueryStep> unionSteps = connectorIndexes.stream()
 				.map(index -> createConnectorColumnSelectQuery(connectors.get(index), preparedSource(selectContext, index), alias, selectContext))
 				.toList();
-		String unionedColumnsCteName = selectContext.nameGenerator().cteStepName(CONCEPT_COLUMN_STEPS.UNIONED_COLUMNS, alias);
+		final String unionedColumnsCteName = selectContext.nameGenerator().cteStepName(CONCEPT_COLUMN_STEPS.UNIONED_COLUMNS, alias);
 		return QueryStep.createUnionStep(unionSteps, unionedColumnsCteName, Collections.emptyList(), false); //TODO is false correct here?
 	}
 
@@ -109,21 +107,20 @@ public class ConceptColumnSelectConverter {
 	) {
 		// a  ConceptColumn select uses all connectors a Concept has, even if they are not part of the CQConcept
 		// but if they are, we need to make sure we use the preprocessed and event-filtered table instead of the root table
-		String physicalTable = SchemaSql.tableName(connector.table()).last();
-		String tableName = preparedSource != null
+		final String physicalTable = SchemaSql.tableName(connector.table()).last();
+		final String tableName = preparedSource != null
 				? preparedSource.qualifier()
 				: selectContext.conceptColumnTables().getOrDefault(physicalTable, physicalTable);
-		Table<Record> connectorTable = DSL.table(DSL.name(tableName));
-		SqlIdColumns ids = selectContext.ids().qualify(connectorTable.getName());
-		Field<?> connectorColumn = preparedSource != null
+		final Table<Record> connectorTable = DSL.table(DSL.name(tableName));
+		final SqlIdColumns ids = selectContext.ids().qualify(connectorTable.getName());
+		final Field<?> connectorColumn = preparedSource != null
 				? preparedSource.value()
 				: SchemaSql.field(connectorTable.getName(), connector, Object.class);
-		Field<String> casted = selectContext.dialect().castToString(connectorColumn).as(alias);
-		FieldWrapper<String> connectorSelect = new FieldWrapper<>(casted);
+		final Field<String> casted = selectContext.dialect().castToString(connectorColumn).as(alias);
 
-		Selects selects = Selects.builder()
+		final Selects selects = Selects.builder()
 								 .ids(ids)
-								 .sqlSelect(connectorSelect)
+								 .field(casted)
 								 .build();
 
 		return QueryStep.builder()

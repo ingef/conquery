@@ -8,8 +8,6 @@ import java.util.Optional;
 import com.bakdata.conquery.sql.translate.ir.Qualifiable;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.AccessLevel;
 import lombok.AllArgsConstructor;
 import lombok.Getter;
@@ -59,10 +57,9 @@ public final class DateAggregationDates implements Qualifiable<DateAggregationDa
 		return this.validityDates.stream().map(ColumnDateRange::getEnd).toList();
 	}
 
-	public List<SqlSelect> allStartsAndEnds() {
+	public List<Field<?>> allStartsAndEnds() {
 		return this.validityDates.stream()
 				.flatMap(validityDate -> validityDate.toFields().stream())
-				.<SqlSelect>map(FieldWrapper::new)
 				.toList();
 	}
 

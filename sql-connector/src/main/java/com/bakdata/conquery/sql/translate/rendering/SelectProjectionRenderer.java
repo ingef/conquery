@@ -46,7 +46,8 @@ public final class SelectProjectionRenderer {
 						selects.getIds().toFields().stream(),
 						stratificationDateRendered.stream(),
 						validityDateRendered.stream(),
-						selects.getSqlSelects().stream().flatMap(sqlSelect -> sqlSelect.toFinalRepresentation().toFields().stream())
+						selects.getFields().stream()
+								.<Field<?>>map(field -> selects.isExistence(field) ? Selects.existenceValue(field).as(field.getName()) : field)
 				)
 				.flatMap(Function.identity())
 				.map(select -> (Field<?>) select)

@@ -14,12 +14,10 @@ import com.bakdata.conquery.sql.model.schema.DateColumns;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.translate.dialect.TranslatorDialect;
 import com.bakdata.conquery.sql.translate.ir.PartitioningUtil;
+import com.bakdata.conquery.sql.translate.ir.QualifyingUtil;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.ExtractingSqlSelect;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
-import com.bakdata.conquery.sql.translate.ir.select.SingleColumnSqlSelect;
 import com.bakdata.conquery.sql.translate.query.concept.CommonAggregationSelect;
 import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.interval.IntervalPackingSelectPreparation;
@@ -33,38 +31,35 @@ import org.jooq.impl.DSL;
 final class DateAggregationConverters {
 
 	static CommonAggregationSelect<?> countQuarters(CountQuartersAggregation aggregation, AggregationConversionContext context) {
-		TranslatorDialect dialect = context.dialect();
-		String source = context.tables().getPredecessor(ConceptCteStep.AGGREGATION_SELECT);
+		final TranslatorDialect dialect = context.dialect();
+		final String source = context.tables().getPredecessor(ConceptCteStep.AGGREGATION_SELECT);
 		if (aggregation.dates() instanceof DateColumns.Single single) {
-			final ExtractingSqlSelect<Date> root = SchemaSql.select(context.tables().getRootTable(), single.column(), Date.class);
-			Field<Integer> count = DSL.nullif(DSL.countDistinct(dialect.yearQuarter(root.qualify(source).select())), 0);
+			final Field<Date> root = SchemaSql.field(context.tables().getRootTable(), single.column(), Date.class);
+			final Field<Integer> count = DSL.nullif(DSL.countDistinct(dialect.yearQuarter(QualifyingUtil.qualify(root, source))), 0);
 			return CommonAggregationSelect.<Integer>builder()
 					.rootSelect(root)
-					.groupBy(new FieldWrapper<>(count.as(context.alias()), single.column().physicalName()))
+					.groupBy(count.as(context.alias()))
 					.build();
 		}
 
-		ColumnDateRange inclusiveDates = inclusiveDates(aggregation.dates(), context);
-		Field<Date> firstQuarter = dialect.quarterStart(inclusiveDates.getStart());
-		Field<Date> afterLastQuarter = dialect.nextQuarterStart(inclusiveDates.getEnd());
-		Field<Integer> quarters = dialect.dateDistance(ChronoUnit.MONTHS, firstQuarter, afterLastQuarter).divide(3);
-		FieldWrapper<Integer> root = new FieldWrapper<>(quarters.as(context.alias()), requiredColumns(aggregation.dates()));
+		final ColumnDateRange inclusiveDates = inclusiveDates(aggregation.dates(), context);
+		final Field<Date> firstQuarter = dialect.quarterStart(inclusiveDates.getStart());
+		final Field<Date> afterLastQuarter = dialect.nextQuarterStart(inclusiveDates.getEnd());
+		final Field<Integer> quarters = dialect.dateDistance(ChronoUnit.MONTHS, firstQuarter, afterLastQuarter).divide(3);
+		final Field<Integer> root = quarters.as(context.alias());
 		// Deliberately preserve the legacy sum of quarters per event, including overlapping events.
-		Field<BigDecimal> count = DSL.nullif(DSL.sum(root.qualify(source).select()), BigDecimal.ZERO);
+		final Field<BigDecimal> count = DSL.nullif(DSL.sum(QualifyingUtil.qualify(root, source)), BigDecimal.ZERO);
 		return CommonAggregationSelect.<BigDecimal>builder()
 				.rootSelect(root)
-				.groupBy(new FieldWrapper<>(count.as(context.alias()), context.alias()))
+				.groupBy(count.as(context.alias()))
 				.build();
 	}
 
 	static CommonAggregationSelect<BigDecimal> durationSum(DurationSumAggregation aggregation, AggregationConversionContext context) {
 		// Preserve the existing SQL path: intervals are packed without applying distinctBy.
-		TranslatorDialect dialect = context.dialect();
-		ColumnDateRange dates = dateRange(aggregation.dates(), context).as(context.alias());
-		List<SingleColumnSqlSelect> roots = dates.toFields().stream()
-				.<SingleColumnSqlSelect>map(field -> new FieldWrapper<>(field, requiredColumns(aggregation.dates())))
-				.toList();
-		IntervalPackingSelectPreparation preparation = IntervalPackingSelectTranslator.prepareArbitrarySelect(
+		final TranslatorDialect dialect = context.dialect();
+		final ColumnDateRange dates = dateRange(aggregation.dates(), context).as(context.alias());
+		final IntervalPackingSelectPreparation preparation = IntervalPackingSelectTranslator.prepareArbitrarySelect(
 				context.alias(),
 				context.tables().getPredecessor(ConceptCteStep.AGGREGATION_SELECT),
 				context.ids(),
@@ -72,17 +67,17 @@ final class DateAggregationConverters {
 				dialect,
 				context.nameGenerator()
 		);
-		ColumnDateRange packed = preparation.dateRange();
-		Field<Integer> days = dialect.dateDistance(ChronoUnit.DAYS, packed.getStart(), packed.getEnd());
-		FieldWrapper<BigDecimal> sum = new FieldWrapper<>(DSL.sum(
+		final ColumnDateRange packed = preparation.dateRange();
+		final Field<Integer> days = dialect.dateDistance(ChronoUnit.DAYS, packed.getStart(), packed.getEnd());
+		final Field<BigDecimal> sum = DSL.sum(
 				DSL.when(packed.getStart().eq(dialect.minimumDate()).or(packed.getEnd().eq(dialect.maximumDate())), DSL.inline(null, Integer.class))
 						.otherwise(days)
-		).as(context.alias()));
-		QueryStep predecessor = IntervalPackingSelectTranslator.translateArbitrarySelect(
+		).as(context.alias());
+		final QueryStep predecessor = IntervalPackingSelectTranslator.translateArbitrarySelect(
 				preparation.predecessor(), packed, sum, preparation.tables(), dialect
 		);
 		return CommonAggregationSelect.<BigDecimal>builder()
-				.rootSelects(roots)
+				.rootSelects(dates.toFields())
 				.groupBy(sum)
 				.additionalPredecessor(predecessor)
 				.build();
@@ -100,14 +95,10 @@ final class DateAggregationConverters {
 		final Field<Integer> rank = DSL.denseRank()
 				.over(PartitioningUtil.partitionBy(context.preprocessingIds(), partitionFields)
 						.orderBy(context.dialect().yearQuarter(date)));
-		final FieldWrapper<Integer> quarterRank = new FieldWrapper<>(
-				DSL.when(date.isNotNull(), rank).as(context.nameGenerator().intermediateColumnName(context.alias(), "quarter-rank")),
-				aggregation.column().physicalName()
-		);
+		final Field<Integer> quarterRank = DSL.when(date.isNotNull(), rank)
+				.as(context.nameGenerator().intermediateColumnName(context.alias(), "quarter-rank"));
 		final String source = context.tables().cteName(ConceptCteStep.PREPROCESSING);
-		final FieldWrapper<Integer> maximum = new FieldWrapper<>(
-				DSL.max(quarterRank.qualify(source).select()).as(context.alias())
-		);
+		final Field<Integer> maximum = DSL.max(QualifyingUtil.qualify(quarterRank, source)).as(context.alias());
 		return CommonAggregationSelect.<Integer>builder()
 				.rootSelect(quarterRank)
 				.groupBy(maximum)
@@ -118,7 +109,7 @@ final class DateAggregationConverters {
 		if (dates instanceof DateColumns.Single single && single.column().type() == MajorTypeId.DATE_RANGE) {
 			return context.dialect().dateRangeColumn(SchemaSql.field(context.tables().getRootTable(), single.column(), Object.class));
 		}
-		ColumnDateRange inclusive = inclusiveDates(dates, context);
+		final ColumnDateRange inclusive = inclusiveDates(dates, context);
 		return context.dialect().dateRange(inclusive.getStart(), inclusive.getEnd());
 	}
 
@@ -127,10 +118,10 @@ final class DateAggregationConverters {
 			case DateColumns.Pair pair -> ColumnDateRange.of(dateField(pair.start(), context), dateField(pair.end(), context));
 			case DateColumns.Single single -> {
 				if (single.column().type() == MajorTypeId.DATE_RANGE) {
-					ColumnDateRange range = dateRange(dates, context);
+					final ColumnDateRange range = dateRange(dates, context);
 					yield ColumnDateRange.of(range.getStart(), context.dialect().addDays(range.getEnd(), DSL.inline(-1)));
 				}
-				Field<Date> date = dateField(single.column(), context);
+				final Field<Date> date = dateField(single.column(), context);
 				yield ColumnDateRange.of(date, date);
 			}
 		};
@@ -138,9 +129,5 @@ final class DateAggregationConverters {
 
 	private static Field<Date> dateField(ResolvedColumn column, AggregationConversionContext context) {
 		return SchemaSql.field(context.tables().getRootTable(), column, Date.class);
-	}
-
-	private static String[] requiredColumns(DateColumns dates) {
-		return dates.columns().stream().map(ResolvedColumn::physicalName).distinct().toArray(String[]::new);
 	}
 }

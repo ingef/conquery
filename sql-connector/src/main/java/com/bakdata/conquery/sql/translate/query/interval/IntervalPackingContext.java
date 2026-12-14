@@ -8,9 +8,9 @@ import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.SqlIdColumns;
 import com.bakdata.conquery.sql.translate.ir.SqlTables;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.SqlSelect;
 import lombok.Builder;
 import lombok.Value;
+import org.jooq.Field;
 
 /** Inputs required to transform a date range into interval-packing query steps. */
 @Value
@@ -36,6 +36,6 @@ public class IntervalPackingContext {
 	 * The selects you want to carry through all interval packing steps. They won't get touched besides qualifying.
 	 */
 	@Builder.Default
-	List<SqlSelect> carryThroughSelects = Collections.emptyList();
+	List<Field<?>> carryThroughSelects = Collections.emptyList();
 
 }

@@ -12,7 +12,6 @@ import java.util.List;
 import java.util.Optional;
 
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import com.bakdata.conquery.sql.translate.ir.select.FieldWrapper;
 import org.jooq.Field;
 import org.junit.jupiter.api.Test;
 
@@ -20,30 +19,30 @@ class SelectsTest {
 
 	@Test
 	void shouldBuildImmutableSelectsWithDefaultDates() {
-		FieldWrapper<Integer> explicit = new FieldWrapper<>(field(name("value"), Integer.class));
+		final Field<Integer> explicit = field(name("value"), Integer.class);
 		Selects selects = Selects.builder()
 				.ids(new SqlIdColumns(field(name("person"), String.class)))
-				.sqlSelect(explicit)
+				.field(explicit)
 				.build();
 
 		assertTrue(selects.getValidityDate().isEmpty());
 		assertTrue(selects.getStratificationDate().isEmpty());
-		assertEquals(List.of(explicit), selects.getSqlSelects());
-		assertThrows(UnsupportedOperationException.class, () -> selects.getSqlSelects().clear());
+		assertEquals(List.of(explicit), selects.explicitSelects());
+		assertThrows(UnsupportedOperationException.class, () -> selects.getFields().clear());
 	}
 
 	@Test
-	void shouldPreserveAdditiveLombokBuilderBehavior() {
-		FieldWrapper<Integer> first = new FieldWrapper<>(field(name("first"), Integer.class));
-		FieldWrapper<Integer> second = new FieldWrapper<>(field(name("second"), Integer.class));
+	void shouldAppendFieldsInProjectionOrder() {
+		final Field<Integer> first = field(name("first"), Integer.class);
+		final Field<Integer> second = field(name("second"), Integer.class);
 		Selects selects = Selects.builder()
 				.ids(new SqlIdColumns(field(name("person"), String.class)))
-				.sqlSelect(first)
+				.field(first)
 				.build();
 
-		Selects extended = selects.toBuilder().sqlSelects(List.of(second)).build();
+		Selects extended = selects.toBuilder().fields(List.of(second)).build();
 
-		assertEquals(List.of(first, second), extended.getSqlSelects());
+		assertEquals(List.of(first, second), extended.explicitSelects());
 	}
 
 	@Test
@@ -55,7 +54,7 @@ class SelectsTest {
 		Selects selects = Selects.builder()
 				.ids(new SqlIdColumns(field(name("person"), String.class)))
 				.validityDate(Optional.of(validityDate))
-				.sqlSelect(new FieldWrapper<>(field(name("value"), Integer.class)))
+				.field(field(name("value"), Integer.class))
 				.build();
 
 		Selects qualified = selects.qualify("step");
