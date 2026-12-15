@@ -1,6 +1,5 @@
 package com.bakdata.conquery.sql.conversion.dialect;
 
-
 import static org.jooq.impl.DSL.*;
 
 import java.sql.Date;
@@ -10,20 +9,20 @@ import java.util.List;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-import com.bakdata.conquery.apiv1.query.concept.filter.CQTable;
-import com.bakdata.conquery.models.common.CDateSet;
-import com.bakdata.conquery.models.common.daterange.CDateRange;
-import com.bakdata.conquery.models.datasets.concepts.DaterangeSelectOrFilter;
-import com.bakdata.conquery.models.datasets.concepts.ValidityDate;
-import com.bakdata.conquery.models.identifiable.ids.specific.ColumnId;
 import com.bakdata.conquery.sql.execution.ResultSetProcessor;
+import com.bakdata.conquery.sql.mapping.ConceptIdMappingTable;
+import com.bakdata.conquery.sql.model.range.DateRange;
+import com.bakdata.conquery.sql.model.schema.ResolvedValidityDate;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
+import com.bakdata.conquery.sql.translate.ir.SchemaSql;
 import com.bakdata.conquery.sql.translate.ir.SharedAliases;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import org.jooq.Condition;
+import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.OrderField;
 import org.jooq.Record;
+import org.jooq.RowN;
 import org.jooq.SortField;
 import org.jooq.Table;
 import org.jooq.TableOnConditionStep;
@@ -37,6 +36,10 @@ public interface SqlFunctionProvider {
 
 	String DEFAULT_DATE_FORMAT = "yyyy-mm-dd";
 	String SQL_UNIT_SEPARATOR = " || '%s' || ".formatted(ResultSetProcessor.UNIT_SEPARATOR);
+
+	void insertMappings(DSLContext dslContext, Table<Record> table, List<Field<?>> fields, List<RowN> rows);
+
+	void createIndexes(DSLContext dslContext, ConceptIdMappingTable mapping);
 
 	/**
 	 * Create database specific representation of the input list, such that it can be read by the respective {@link ResultSetProcessor}.
@@ -87,61 +90,48 @@ public interface SqlFunctionProvider {
 		return noTable();
 	}
 
-	/**
-	 * Creates a {@link ColumnDateRange} as a SQL representation of the {@link CDateRange}.
-	 */
-	ColumnDateRange forCDateRange(CDateRange daterange);
+	ColumnDateRange forCDateRange(DateRange daterange);
 
-	/**
-	 * Creates a list of {@link ColumnDateRange}s for each {@link CDateRange} of the given {@link CDateSet}. Each {@link ColumnDateRange} will be aliased with
-	 * the same given {@link SharedAliases}.
-	 */
-	default List<ColumnDateRange> forCDateSet(CDateSet dateset, SharedAliases alias){
+	default List<ColumnDateRange> forCDateSet(Collection<DateRange> dateset, SharedAliases alias) {
 		if (dateset.isEmpty()) {
-			// Need to explicitly provide an empty result
 			return List.of(emptyColumnDateRange().as(alias.getAlias()));
 		}
 
-		return dateset.asRanges().stream()
+		return dateset.stream()
 				.map(this::forCDateRange)
 				.map(dateRange -> dateRange.as(alias.getAlias()))
 				.toList();
 	}
 
-	/**
-	 * Creates a {@link ColumnDateRange} for a tables {@link ValidityDate}.
-	 */
-	ColumnDateRange forValidityDate(ValidityDate validityDate);
+	default ColumnDateRange forValidityDate(ResolvedValidityDate validityDate) {
+		return switch (validityDate) {
+			case ResolvedValidityDate.None ignored -> emptyColumnDateRange();
+			case ResolvedValidityDate.Point point -> {
+				final Field<Date> date = SchemaSql.field(point.column(), Date.class);
+				yield dateRange(date, date);
+			}
+			case ResolvedValidityDate.Range range -> dateRange(
+					SchemaSql.field(range.start(), Date.class), SchemaSql.field(range.end(), Date.class));
+		};
+	}
 
-
-	/**
-	 * Create condition for if the validityDate is empty.
-	 * Empty means not having both start and end, having just one is acceptable.
-	 */
-	default Condition isNotEmptyValidityDate(ValidityDate validityDate) {
-		if (validityDate.isSingleColumnDaterange()) {
-			ColumnId singleColumn = validityDate.getColumn();
-			return field(name(singleColumn.getTable().getTable(), singleColumn.getColumn())).isNotNull();
-		}
-
-		ColumnId startColumn = validityDate.getStartColumn();
-		ColumnId endColumn = validityDate.getEndColumn();
-
-		Condition isNotEmptyStart = field(name(startColumn.getTable().getTable(), startColumn.getColumn())).isNotNull();
-		Condition isNotEmptyEnd = field(name(endColumn.getTable().getTable(), endColumn.getColumn())).isNotNull();
-
-		return isNotEmptyStart.or(isNotEmptyEnd);
+	/** A partially bounded validity range is present when either endpoint is set. */
+	default Condition isNotEmptyValidityDate(ResolvedValidityDate validityDate) {
+		return switch (validityDate) {
+			case ResolvedValidityDate.None ignored -> noCondition();
+			case ResolvedValidityDate.Point point -> SchemaSql.field(point.column(), Date.class).isNotNull();
+			case ResolvedValidityDate.Range range -> SchemaSql.field(range.start(), Date.class).isNotNull()
+					.or(SchemaSql.field(range.end(), Date.class).isNotNull());
+		};
 	}
 
 	<T> Field<T> anyValue(Field<T> field);
 
-	/**
-	 * Creates a {@link ColumnDateRange} for a tables {@link CQTable}s validity date. The validity dates bounds will be restricted by the given date
-	 * restriction.
-	 */
-	ColumnDateRange forValidityDate(ValidityDate validityDate, CDateRange dateRestriction);
+	ColumnDateRange forValidityDate(ResolvedValidityDate validityDate, DateRange dateRestriction);
 
-	ColumnDateRange forArbitraryDateRange(DaterangeSelectOrFilter daterangeSelectOrFilter);
+	default ColumnDateRange forArbitraryDateRange(ResolvedValidityDate columns) {
+		return forValidityDate(columns);
+	}
 
 	/** Converts inclusive date expressions while retaining the dialect's nullability semantics. */
 	default ColumnDateRange dateRange(Field<Date> start, Field<Date> inclusiveEnd) {

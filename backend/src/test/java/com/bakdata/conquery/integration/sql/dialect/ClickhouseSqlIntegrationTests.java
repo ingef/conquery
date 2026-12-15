@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.sql.ResultSet;
 import java.sql.Statement;
-import java.util.ArrayList;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -19,7 +19,6 @@ import com.bakdata.conquery.integration.json.SqlTestDataImporter;
 import com.bakdata.conquery.integration.json.TestDataImporter;
 import com.bakdata.conquery.integration.sql.CsvTableImporter;
 import com.bakdata.conquery.mode.local.ManagedConnection;
-import com.bakdata.conquery.models.config.ConqueryConfig;
 import com.bakdata.conquery.models.config.DatabaseConnectionConfig;
 import com.bakdata.conquery.models.config.Dialect;
 import com.bakdata.conquery.models.datasets.MajorTypeId;
@@ -37,9 +36,7 @@ import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
 import org.jooq.DSLContext;
 import org.jooq.Field;
-import org.jooq.InsertValuesStepN;
 import org.jooq.Record;
-import org.jooq.RowN;
 import org.jooq.Table;
 import org.jooq.conf.ParamType;
 import org.jooq.impl.DSL;
@@ -104,7 +101,7 @@ public class ClickhouseSqlIntegrationTests extends IntegrationTests {
 	void shouldReadConceptValueArraysThroughJdbc() {
 		final Field<String> value = DSL.field(DSL.name("value"), String.class);
 		final ClickhouseTranslatorDialect dialect = new ClickhouseTranslatorDialect();
-		final ClickhouseResultSetProcessor reader = new ClickhouseResultSetProcessor(new ConqueryConfig());
+		final ClickhouseResultSetProcessor reader = new ClickhouseResultSetProcessor(LocalDate::parse);
 		final Table<?> distinct = dslContext.selectDistinct(value)
 				.from(DSL.table("(select arrayJoin(CAST(['20', '3', '20', NULL] AS Array(Nullable(String)))) as value)"))
 				.asTable("concept_values");
@@ -177,20 +174,6 @@ public class ClickhouseSqlIntegrationTests extends IntegrationTests {
 	}
 
 	private static class ClickhouseTestFunctionProvider implements TestFunctionProvider {
-
-		@Override
-		public void insertValuesIntoTable(Table<Record> table, List<Field<?>> columns, List<RowN> content, Statement statement, DSLContext dslContext) {
-
-			List<InsertValuesStepN> statements = new ArrayList<>();
-			for (RowN rowN : content) {
-				InsertValuesStepN<Record> values = dslContext.insertInto(table, columns)
-															 .values(rowN);
-				statements.add(values);
-			}
-
-			dslContext.batch(statements)
-					  .execute();
-		}
 
 		@Override
 		public String createDropTableStatement(Table<Record> table, DSLContext dslContext) {

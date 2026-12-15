@@ -8,18 +8,20 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
 
-import com.bakdata.conquery.models.common.daterange.CDateRange;
-import com.bakdata.conquery.models.datasets.Column;
-import com.bakdata.conquery.models.datasets.concepts.DaterangeSelectOrFilter;
-import com.bakdata.conquery.models.datasets.concepts.ValidityDate;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.mapping.ConceptIdMappingTable;
+import com.bakdata.conquery.sql.model.range.DateRange;
+import com.bakdata.conquery.sql.model.schema.ResolvedValidityDate;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import org.jetbrains.annotations.NotNull;
 import org.jooq.Condition;
+import org.jooq.DSLContext;
 import org.jooq.Field;
 import org.jooq.OrderField;
+import org.jooq.Record;
+import org.jooq.RowN;
 import org.jooq.SortField;
+import org.jooq.Table;
 import org.jooq.impl.DSL;
 import org.jooq.impl.SQLDataType;
 
@@ -28,6 +30,21 @@ public class ClickhouseFunctionProvider implements SqlFunctionProvider {
     public static final Integer MIN_DATE_VALUE = -25567;
     public static final Integer MAX_DATE_VALUE = 24855;
     private static final String ANY_CHAR_REGEX = ".*";
+
+    private static final int MAPPING_ROWS_PER_INSERT = 1_000;
+
+    @Override
+    public void insertMappings(DSLContext dslContext, Table<Record> table, List<Field<?>> fields, List<RowN> rows) {
+        for (int start = 0; start < rows.size(); start += MAPPING_ROWS_PER_INSERT) {
+            final int end = Math.min(start + MAPPING_ROWS_PER_INSERT, rows.size());
+            dslContext.insertInto(table, fields).valuesOfRows(rows.subList(start, end)).execute();
+        }
+    }
+
+    @Override
+    public void createIndexes(DSLContext dslContext, ConceptIdMappingTable mapping) {
+        // ClickHouse mapping tables do not use secondary indexes.
+    }
 
     @Override
     public String getAnyCharRegex() {
@@ -49,19 +66,13 @@ public class ClickhouseFunctionProvider implements SqlFunctionProvider {
     }
 
     @Override
-    public ColumnDateRange forCDateRange(CDateRange daterange) {
+    public ColumnDateRange forCDateRange(DateRange daterange) {
 
-        Field<Date> startDateExpression = getMinDateExpression();
-        Field<Date> endDateExpression = getMaxDateExpression();
-
-        if (daterange.hasLowerBound()) {
-            startDateExpression = inline(Date.valueOf(daterange.getMin()));
-        }
-        if (daterange.hasUpperBound()) {
-            endDateExpression = inline(Date.valueOf(daterange.getMax().plusDays(1)));
-        }
-
-        return ColumnDateRange.of(startDateExpression, endDateExpression);
+        final Field<Date> start = daterange.minimum()
+                .<Field<Date>>map(date -> inline(Date.valueOf(date))).orElseGet(this::getMinDateExpression);
+        final Field<Date> end = daterange.maximum()
+                .<Field<Date>>map(date -> inline(Date.valueOf(date.plusDays(1)))).orElseGet(this::getMaxDateExpression);
+        return ColumnDateRange.of(start, end);
     }
 
     @Override
@@ -81,45 +92,14 @@ public class ClickhouseFunctionProvider implements SqlFunctionProvider {
         return condition(startNotMin.and(endNotMax).neg());
     }
 
-	@Override
-    public ColumnDateRange forValidityDate(ValidityDate validityDate) {
-        return toColumnDateRange(validityDate);
-    }
-
-
     @Override
     public <T> Field<T> anyValue(Field<T> field) {
         return DSL.anyValue(field);
     }
 
-    private ColumnDateRange toColumnDateRange(ValidityDate validityDate) {
-
-        String tableName = validityDate.getConnector().resolveTableId().getTable();
-
-        Column startColumn;
-        Column endColumn;
-
-        // if no end column is present, the only existing column is both start and end of the date range
-        if (validityDate.isSingleColumnDaterange()) {
-            Column column = validityDate.getColumn().resolve();
-            startColumn = column;
-            endColumn = column;
-        } else {
-            startColumn = validityDate.getStartColumn().resolve();
-            endColumn = validityDate.getEndColumn().resolve();
-        }
-
-        return ofStartAndEnd(tableName, startColumn, endColumn);
-    }
-
-
     @Override
     public Field<?> arrayOut(List<Field<String>> fields) {
         return field("arrayFilter(x -> x <> '', {0})", Object.class, array(fields));
-    }
-
-    private ColumnDateRange ofStartAndEnd(String tableName, Column startColumn, Column endColumn) {
-        return dateRange(field(name(tableName, startColumn.getName()), Date.class), field(name(tableName, endColumn.getName()), Date.class));
     }
 
     @Override
@@ -156,10 +136,10 @@ public class ClickhouseFunctionProvider implements SqlFunctionProvider {
     }
 
     @Override
-    public ColumnDateRange forValidityDate(ValidityDate validityDate, CDateRange dateRestriction) {
+    public ColumnDateRange forValidityDate(ResolvedValidityDate validityDate, DateRange dateRestriction) {
 
-        ColumnDateRange validityDateRange = toColumnDateRange(validityDate);
-        ColumnDateRange restriction = toColumnDateRange(dateRestriction);
+        final ColumnDateRange validityDateRange = forValidityDate(validityDate);
+        final ColumnDateRange restriction = toColumnDateRange(dateRestriction);
 
         Field<Date> lowerBound = when(validityDateRange.getStart().lessThan(restriction.getStart()), restriction.getStart())
                 .otherwise(validityDateRange.getStart());
@@ -173,22 +153,15 @@ public class ClickhouseFunctionProvider implements SqlFunctionProvider {
         return ColumnDateRange.of(lowerBound, upperBound);
     }
 
-    private ColumnDateRange toColumnDateRange(CDateRange dateRestriction) {
+    private ColumnDateRange toColumnDateRange(DateRange dateRestriction) {
 
-        Field<Date> startDateExpression = getMinDateExpression();
-        Field<Date> endDateExpression = getMaxDateExpression();
-
-        if (dateRestriction.hasLowerBound()) {
-            startDateExpression = inline(Date.valueOf(dateRestriction.getMin()));
-        }
-        if (dateRestriction.hasUpperBound()) {
-            endDateExpression = inline(Date.valueOf(dateRestriction.getMax()));
-        }
-
-        return ColumnDateRange.of(startDateExpression, endDateExpression);
+        final Field<Date> start = dateRestriction.minimum()
+                .<Field<Date>>map(date -> inline(Date.valueOf(date))).orElseGet(this::getMinDateExpression);
+        final Field<Date> end = dateRestriction.maximum()
+                .<Field<Date>>map(date -> inline(Date.valueOf(date))).orElseGet(this::getMaxDateExpression);
+        return ColumnDateRange.of(start, end);
     }
 
-    @NotNull
     @Override
     public Collection<? extends OrderField<?>> orderByValidityDates(
             Function<Field<?>, ? extends SortField<?>> ordering,
@@ -208,17 +181,6 @@ public class ClickhouseFunctionProvider implements SqlFunctionProvider {
     @Override
     public Field<Date> getMaxDateExpression() {
         return field("toDate32({0})", Date.class, MAX_DATE_VALUE);
-    }
-
-    @Override
-    public ColumnDateRange forArbitraryDateRange(DaterangeSelectOrFilter daterangeSelectOrFilter) {
-        String tableName = daterangeSelectOrFilter.getTable().getName();
-        if (daterangeSelectOrFilter.isSingleColumnDaterange()) {
-            Column column = daterangeSelectOrFilter.getColumn().resolve();
-            return ofStartAndEnd(tableName, column, column);
-        } else {
-            return ofStartAndEnd(tableName, daterangeSelectOrFilter.getStartColumn().resolve(), daterangeSelectOrFilter.getEndColumn().resolve());
-        }
     }
 
     @Override

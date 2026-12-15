@@ -10,19 +10,16 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Function;
 
-import com.bakdata.conquery.models.common.CDate;
-import com.bakdata.conquery.models.common.daterange.CDateRange;
-import com.bakdata.conquery.models.config.ConqueryConfig;
 import com.bakdata.conquery.sql.execution.DefaultResultSetProcessor;
-import com.google.common.base.Preconditions;
 
 public class ClickhouseResultSetProcessor extends DefaultResultSetProcessor {
 
 	public static final String DATE_SEPARATOR = ",";
 
-	public ClickhouseResultSetProcessor(ConqueryConfig config) {
-		super(config, null);
+	public ClickhouseResultSetProcessor(Function<String, LocalDate> dateParser) {
+		super(dateParser, null);
 	}
 
 	@Override
@@ -34,26 +31,28 @@ public class ClickhouseResultSetProcessor extends DefaultResultSetProcessor {
 		}
 
 		String[] dates = daterange.split(DATE_SEPARATOR);
-		Preconditions.checkArgument(dates.length == 2, "Dateranges must have a start and end.");
+		if (dates.length != 2) {
+			throw new IllegalArgumentException("Dateranges must have a start and end.");
+		}
 
 		String startDateExpression = dates[0];
 		int startDate;
 		if (startDateExpression.equals(ClickhouseFunctionProvider.MIN_DATE_VALUE)) {
-			startDate = CDateRange.NEGATIVE_INFINITY;
+			startDate = Integer.MIN_VALUE;
 		}
 		else {
 			LocalDate dateValue = Date.valueOf(startDateExpression).toLocalDate();
-			startDate = CDate.ofLocalDate(dateValue);
+			startDate = Math.toIntExact(dateValue.toEpochDay());
 		}
 
 		String endDateExpression = dates[1];
 		int endDate;
 		if (endDateExpression.equals(ClickhouseFunctionProvider.MAX_DATE_VALUE)) {
-			endDate = CDateRange.POSITIVE_INFINITY;
+			endDate = Integer.MAX_VALUE;
 		}
 		else {
 			LocalDate dateValue = Date.valueOf(endDateExpression).toLocalDate();
-			endDate = CDate.ofLocalDate(dateValue);
+			endDate = Math.toIntExact(dateValue.toEpochDay());
 		}
 
 		return List.of(startDate, endDate);

@@ -55,7 +55,9 @@ public class LocalNamespaceHandler implements NamespaceHandler<LocalNamespace> {
 			DSLContext dslContext = connection.connect();
 			DialectBundle dialectBundle = connection.getConnection().getDialect().getDialectBundle();
 
-			ResultSetProcessor resultSetProcessor = dialectBundle.getResultSetProcessor(config);
+			final ResultSetProcessor resultSetProcessor = dialectBundle.getResultSetProcessor(
+					value -> config.getLocale().getDateReader().parseToLocalDate(value)
+			);
 			SqlExecutionService sqlExecutionService = new SqlExecutionService(dslContext, resultSetProcessor);
 
 			ResolvedQueryMapper resolvedQueryMapper = new ResolvedQueryMapper(

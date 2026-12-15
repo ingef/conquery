@@ -31,7 +31,7 @@ public class WorkerTestDataImporter implements TestDataImporter {
 		importSearchIndexes(support, test.getSearchIndexes());
 		importTables(support, content.getTables(), content.isAutoConcept());
 		importConcepts(support, test.getRawConcepts());
-		importFixtureTableContents(support, content);
+		importTableContents(support, content.getTables());
 		importIdMappingAndPreviousQueries(support, content);
 		waitUntilDone(support, () -> LoadingUtil.updateMatchingStats(support));
 	}
@@ -44,7 +44,7 @@ public class WorkerTestDataImporter implements TestDataImporter {
 		importSecondaryIds(support, content.getSecondaryIds());
 		importTables(support, content.getTables(), content.isAutoConcept());
 		importConcepts(support, test.getRawConcepts());
-		importFixtureTableContents(support, content);
+		importTableContents(support, content.getTables());
 		importIdMappingAndPreviousQueries(support, content);
 	}
 
@@ -72,27 +72,15 @@ public class WorkerTestDataImporter implements TestDataImporter {
 		test.getConcept().setConnectors(Collections.singletonList((ConceptTreeConnector) test.getConnector()));
 
 		waitUntilDone(support, () -> LoadingUtil.uploadConcept(support, support.getDataset(), test.getConcept()));
-		importFixtureTableContents(support, content);
+		importTableContents(support, content.getTables());
 		waitUntilDone(support, () -> LoadingUtil.updateMatchingStats(support));
 	}
 
-	private void importFixtureTableContents(StandaloneSupport support, RequiredData content) {
-		final CheckedRunnable<Exception> importContents = () -> importTableContents(support, content.getTables());
-		if (support.getMode() == StandaloneSupport.Mode.WORKER) {
-			// importCqppFiles already waits once after uploading the entire batch.
-			importContents.run();
-		}
-		else {
-			waitUntilDone(support, importContents);
-		}
-	}
-
 	private void importIdMappingAndPreviousQueries(StandaloneSupport support, RequiredData content) {
-		final boolean sql = support.getMode() == StandaloneSupport.Mode.SQL;
-		if (sql || content.getIdMapping() != null) {
+		if (content.getIdMapping() != null) {
 			importIdMapping(support, content);
 		}
-		if (sql || !content.getPreviousQueries().isEmpty() || !content.getPreviousQueryResults().isEmpty()) {
+		if (!content.getPreviousQueries().isEmpty() || !content.getPreviousQueryResults().isEmpty()) {
 			importPreviousQueries(support, content);
 		}
 	}
