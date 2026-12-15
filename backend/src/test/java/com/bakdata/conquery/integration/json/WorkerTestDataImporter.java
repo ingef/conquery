@@ -23,7 +23,7 @@ public class WorkerTestDataImporter implements TestDataImporter {
 	@Override
 	public void importQueryTestData(StandaloneSupport support, QueryTest test) throws Exception {
 
-		RequiredData content = test.getContent();
+		final RequiredData content = test.getContent();
 
 		importSecondaryIds(support, content.getSecondaryIds());
 		importInternToExternMappers(support, test.getInternToExternMappings());
@@ -31,29 +31,27 @@ public class WorkerTestDataImporter implements TestDataImporter {
 		importSearchIndexes(support, test.getSearchIndexes());
 		importTables(support, content.getTables(), content.isAutoConcept());
 		importConcepts(support, test.getRawConcepts());
-		waitUntilDone(support, () -> importTableContents(support, content.getTables()));
-		importIdMapping(support, content);
-		importPreviousQueries(support, content);
+		importFixtureTableContents(support, content);
+		importIdMappingAndPreviousQueries(support, content);
 		waitUntilDone(support, () -> LoadingUtil.updateMatchingStats(support));
 	}
 
 	@Override
 	public void importFormTestData(StandaloneSupport support, FormTest test) throws Exception {
 
-		RequiredData content = test.getContent();
+		final RequiredData content = test.getContent();
 
 		importSecondaryIds(support, content.getSecondaryIds());
 		importTables(support, content.getTables(), content.isAutoConcept());
 		importConcepts(support, test.getRawConcepts());
-		waitUntilDone(support, () -> importTableContents(support, content.getTables()));
-		importIdMapping(support, content);
-		importPreviousQueries(support, content);
+		importFixtureTableContents(support, content);
+		importIdMappingAndPreviousQueries(support, content);
 	}
 
 	@Override
 	public void importFilterTestData(StandaloneSupport support, FilterTest test) throws Exception {
 
-		RequiredData content = test.getContent();
+		final RequiredData content = test.getContent();
 
 		importInternToExternMappers(support, test.getInternToExternMappings());
 		importSearchIndexes(support, test.getSearchIndices());
@@ -74,10 +72,30 @@ public class WorkerTestDataImporter implements TestDataImporter {
 		test.getConcept().setConnectors(Collections.singletonList((ConceptTreeConnector) test.getConnector()));
 
 		waitUntilDone(support, () -> LoadingUtil.uploadConcept(support, support.getDataset(), test.getConcept()));
-		waitUntilDone(support, () -> importTableContents(support, content.getTables()));
+		importFixtureTableContents(support, content);
 		waitUntilDone(support, () -> LoadingUtil.updateMatchingStats(support));
 	}
 
+	private void importFixtureTableContents(StandaloneSupport support, RequiredData content) {
+		final CheckedRunnable<Exception> importContents = () -> importTableContents(support, content.getTables());
+		if (support.getMode() == StandaloneSupport.Mode.WORKER) {
+			// importCqppFiles already waits once after uploading the entire batch.
+			importContents.run();
+		}
+		else {
+			waitUntilDone(support, importContents);
+		}
+	}
+
+	private void importIdMappingAndPreviousQueries(StandaloneSupport support, RequiredData content) {
+		final boolean sql = support.getMode() == StandaloneSupport.Mode.SQL;
+		if (sql || content.getIdMapping() != null) {
+			importIdMapping(support, content);
+		}
+		if (sql || !content.getPreviousQueries().isEmpty() || !content.getPreviousQueryResults().isEmpty()) {
+			importPreviousQueries(support, content);
+		}
+	}
 
 	@Override
 	public void importTableContents(StandaloneSupport support, Collection<RequiredTable> tables) throws Exception {
