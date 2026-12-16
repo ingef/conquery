@@ -30,6 +30,7 @@ export const transformFilterValueToApi = (
       return filter.value
         ? filter.value.filter((v) => exists(v.value)).map((v) => v.value)
         : null;
+    case "DATE_RANGE":
     case "INTEGER_RANGE":
     case "MONEY_RANGE":
     case "REAL_RANGE":

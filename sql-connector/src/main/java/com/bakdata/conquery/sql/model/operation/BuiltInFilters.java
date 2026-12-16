@@ -13,8 +13,10 @@ import jakarta.validation.constraints.NotNull;
 import com.bakdata.conquery.models.datasets.MajorTypeId;
 import com.bakdata.conquery.sql.model.internal.ModelNormalization;
 import com.bakdata.conquery.sql.model.operation.aggregation.FlagsAggregation;
+import com.bakdata.conquery.sql.model.range.DateRange;
 import com.bakdata.conquery.sql.model.range.NumberRange;
 import com.bakdata.conquery.sql.model.range.SubstringRange;
+import com.bakdata.conquery.sql.model.schema.DateColumns;
 import com.bakdata.conquery.sql.model.schema.ResolvedColumn;
 import com.bakdata.conquery.sql.validation.AllowedColumnTypes;
 import lombok.experimental.UtilityClass;
@@ -45,6 +47,20 @@ public final class BuiltInFilters {
 			ResolvedColumn column,
 			@NotNull @Valid NumberRange range
 	) implements ResolvedFilter {
+	}
+
+	public record DateIntersection(
+			@NotBlank String name,
+			@NotNull @Valid DateColumns dates,
+			@NotNull @Valid DateRange range
+	) implements ResolvedFilter {
+
+		public DateIntersection {
+			if (dates instanceof DateColumns.Single single && single.column() != null && single.column().type() == MajorTypeId.DATE_RANGE) {
+				throw new UnsupportedOperationException(
+						"SQL DATE filter '%s' uses a DATE_RANGE column. Configure startColumn and endColumn as DATE columns.".formatted(name));
+			}
+		}
 	}
 
 	public record AggregationRange(

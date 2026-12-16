@@ -9,6 +9,7 @@ import type {
 import { useCurrency } from "../common/useMoneyFormatter";
 import type { FilterWithValueType } from "../standard-query-editor/types";
 import { ComboBoxField } from "../ui-components/ComboBoxField";
+import { DateRangeField } from "../ui-components/DateRangeField";
 import { NumberRangeField } from "../ui-components/NumberRangeField";
 
 import FilterListMultiSelect from "./FilterListMultiSelect";
@@ -103,6 +104,27 @@ const TableFilter = ({
                 page,
                 pageSize,
                 config,
+              )
+            }
+          />
+        );
+      case "DATE_RANGE":
+        return (
+          <DateRangeField
+            indexPrefix={filterIdx + 1}
+            label={filter.label}
+            tooltip={filter.tooltip}
+            isDisabled={excludeTable}
+            value={{
+              min: filter.value?.min ?? null,
+              max: filter.value?.max ?? null,
+            }}
+            onChange={({ min, max }) =>
+              onSetFilterValue(
+                filterIdx,
+                min || max
+                  ? { min: min || undefined, max: max || undefined }
+                  : null,
               )
             }
           />

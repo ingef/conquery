@@ -1,13 +1,23 @@
 import type {
   BigMultiSelectFilterT,
+  DateRangeFilterT,
   FilterT,
   MultiSelectFilterT,
+  RangeFilterT,
   SelectOptionT,
 } from "../api/types";
 import { exists } from "../common/helpers/exists";
 import type { FilterWithValueType } from "../standard-query-editor/types";
 
 import type { NodeResetConfig } from "./node";
+
+const resetRangeFilter = <T extends RangeFilterT | DateRangeFilterT>(
+  filter: T,
+  useDefaults?: boolean,
+): T => ({
+  ...filter,
+  value: useDefaults ? (filter.defaultValue ?? null) : null,
+});
 
 const resetFilter =
   (config: NodeResetConfig = {}) =>
@@ -34,10 +44,7 @@ const resetFilter =
               : null,
         };
       default:
-        return {
-          ...filter,
-          value: config.useDefaults ? filter.defaultValue || null : null,
-        };
+        return resetRangeFilter(filter, config.useDefaults);
     }
   };
 

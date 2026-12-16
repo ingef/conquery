@@ -33,6 +33,12 @@ interface FilterBaseT {
   tooltip?: string;
 }
 
+export interface DateRangeFilterT extends FilterBaseT {
+  type: "DATE_RANGE";
+  value: DateRangeT | null;
+  defaultValue?: DateRangeT;
+}
+
 export interface RangeFilterValueT {
   min?: number;
   max?: number;
@@ -92,6 +98,7 @@ export interface DateColumnT {
 }
 
 export type FilterT =
+  | DateRangeFilterT
   | SelectFilterT
   | MultiSelectFilterT
   | RangeFilterT
@@ -169,6 +176,7 @@ export type ConceptT = ConceptElementT | ConceptStructT;
 export interface FilterConfigT {
   filter: FilterT["id"]; // TODO: Rename this: "id"
   type:
+    | "DATE_RANGE"
     | "INTEGER_RANGE"
     | "REAL_RANGE"
     | "MONEY_RANGE"
@@ -177,6 +185,7 @@ export interface FilterConfigT {
     | "MULTI_SELECT"
     | "BIG_MULTI_SELECT";
   value:
+    | DateRangeT
     | RangeFilterValueT
     | SelectFilterValueT
     | string

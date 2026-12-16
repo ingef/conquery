@@ -10,10 +10,12 @@ import java.util.stream.Collectors;
 
 import com.bakdata.conquery.apiv1.query.concept.filter.FilterValue;
 import com.bakdata.conquery.models.common.IRange;
+import com.bakdata.conquery.models.common.Range;
 import com.bakdata.conquery.models.datasets.concepts.filters.Filter;
 import com.bakdata.conquery.models.datasets.concepts.filters.specific.CountFilter;
 import com.bakdata.conquery.models.datasets.concepts.filters.specific.CountQuartersFilter;
 import com.bakdata.conquery.models.datasets.concepts.filters.specific.DateDistanceFilter;
+import com.bakdata.conquery.models.datasets.concepts.filters.specific.DateFilter;
 import com.bakdata.conquery.models.datasets.concepts.filters.specific.DurationSumFilter;
 import com.bakdata.conquery.models.datasets.concepts.filters.specific.FlagFilter;
 import com.bakdata.conquery.models.datasets.concepts.filters.specific.NumberFilter;
@@ -27,6 +29,7 @@ import com.bakdata.conquery.sql.model.operation.ResolvedFilter;
 import com.bakdata.conquery.sql.model.operation.aggregation.CountQuartersAggregation;
 import com.bakdata.conquery.sql.model.operation.aggregation.DurationSumAggregation;
 import com.bakdata.conquery.sql.model.operation.aggregation.QuartersInYearAggregation;
+import com.bakdata.conquery.sql.model.range.DateRange;
 import com.bakdata.conquery.sql.model.range.NumberRange;
 import lombok.experimental.UtilityClass;
 
@@ -43,6 +46,11 @@ class ResolvedFilterAdapter {
 					ModelMapper.substring(selectFilter.getSubstringRange()));
 			case NumberFilter<?> numberFilter -> new BuiltInFilters.NumericColumnRange(
 					filter.getName(), ModelMapper.map(numberFilter.getColumn().resolve()), numberRange((IRange<?, ?>) value));
+			case DateFilter dateFilter -> {
+				final Range<LocalDate> range = ((FilterValue.CQDateRangeFilter) filterValue).readValue();
+				yield new BuiltInFilters.DateIntersection(filter.getName(), ModelMapper.map(dateFilter),
+						new DateRange(Optional.ofNullable(range.getMin()), Optional.ofNullable(range.getMax())));
+			}
 			case CountFilter countFilter -> aggregationFilter(filter.getName(),
 					ResolvedAggregationAdapter.count(
 							countFilter.getColumn().resolve(), countFilter.isDistinct(), countFilter.getDistinctByColumn()), value);

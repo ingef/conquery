@@ -4,10 +4,13 @@ import static org.jooq.impl.DSL.noCondition;
 import static org.jooq.impl.DSL.not;
 import static org.jooq.impl.DSL.val;
 
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 
 import com.bakdata.conquery.models.common.InclusiveRange;
+import com.bakdata.conquery.sql.model.range.DateRange;
+import com.bakdata.conquery.sql.model.schema.DateColumns;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
 import lombok.experimental.UtilityClass;
 import org.jooq.Condition;
@@ -21,6 +24,28 @@ public final class Conditions {
 	public static Condition dateRestriction(ColumnDateRange dateRestriction, ColumnDateRange validityDate) {
 		return dateRestriction.getStart().lessThan(validityDate.getEnd())
 				.and(dateRestriction.getEnd().greaterThan(validityDate.getStart()));
+	}
+
+	public static Condition dateIntersection(DateColumns dates, DateRange range) {
+		return switch (dates) {
+			case DateColumns.Single single -> {
+				final Field<LocalDate> date = SchemaSql.field(single.column(), LocalDate.class);
+				yield date.isNotNull().and(inclusiveRange(date, range));
+			}
+			case DateColumns.Pair pair -> {
+				final Field<LocalDate> start = SchemaSql.field(pair.start(), LocalDate.class);
+				final Field<LocalDate> end = SchemaSql.field(pair.end(), LocalDate.class);
+				// Reversed and incomplete event intervals cannot match.
+				Condition condition = start.le(end);
+				if (range.minimum().isPresent()) {
+					condition = condition.and(end.ge(DSL.inline(range.minimum().orElseThrow())));
+				}
+				if (range.maximum().isPresent()) {
+					condition = condition.and(start.le(DSL.inline(range.maximum().orElseThrow())));
+				}
+				yield condition;
+			}
+		};
 	}
 
 	public static Condition flags(List<Field<Boolean>> flagFields) {

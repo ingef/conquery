@@ -1039,6 +1039,31 @@ components:
             type:
               type: string
               enum: [ NUMBER ]
+    DateFilter:
+      description: Matches events whose configured date interval intersects the requested range, including either boundary.
+      allOf:
+        - $ref: "#/components/schemas/FilterBase"
+        - properties:
+            type:
+              type: string
+              enum: [ DATE ]
+            column:
+              $ref: "#/components/schemas/ColumnId"
+            startColumn:
+              $ref: "#/components/schemas/ColumnId"
+            endColumn:
+              $ref: "#/components/schemas/ColumnId"
+          oneOf:
+            - description: A DATE column, or a DATE_RANGE column in legacy mode.
+              required: [ column ]
+              not:
+                anyOf:
+                  - required: [ startColumn ]
+                  - required: [ endColumn ]
+            - description: Two DATE columns on the same table.
+              required: [ startColumn, endColumn ]
+              not:
+                required: [ column ]
     DateDistanceFilter:
       description: "Filters events to be within a certain time period, relative to today in a predefined unit, or the last day of an available DateRestriction.
       Usually used to filter for the age of entities, by setting `timeUnit=YEARS`."
@@ -1072,6 +1097,7 @@ components:
       discriminator:
         propertyName: type
         mapping:
+          DATE: "#/components/schemas/DateFilter"
           DATE_DISTANCE: "#/components/schemas/DateDistanceFilter"
           NUMBER: "#/components/schemas/NumberFilter"
           QUARTERS_IN_YEAR: "#/components/schemas/QuartersInYearFilter"
@@ -1083,6 +1109,7 @@ components:
           COUNT: "#/components/schemas/CountFilter"
           SUM: "#/components/schemas/SumFilter"
       oneOf:
+        - $ref: "#/components/schemas/DateFilter"
         - $ref: "#/components/schemas/DateDistanceFilter"
         - $ref: "#/components/schemas/NumberFilter"
         - $ref: "#/components/schemas/QuartersInYearFilter"
@@ -1403,6 +1430,15 @@ components:
             - "INTEGER"
         value:
           type: integer
+    FilterValueDateRange:
+      allOf:
+        - $ref: "#/components/schemas/FilterValueBase"
+      properties:
+        type:
+          type: string
+          enum: [ DATE_RANGE ]
+        value:
+          $ref: "#/components/schemas/DateRange"
     FilterValueNumberRange:
       allOf:
         - $ref: "#/components/schemas/FilterValueBase"
@@ -1452,6 +1488,7 @@ components:
       discriminator:
         propertyName: "type"
         mapping:
+          "DATE_RANGE": "#/components/schemas/FilterValueDateRange"
           "INTEGER_RANGE": "#/components/schemas/FilterValueIntegerRange"
           "REAL_RANGE": "#/components/schemas/FilterValueNumberRange"
           "MONEY_RANGE": "#/components/schemas/FilterValueNumberRange"
@@ -1462,6 +1499,7 @@ components:
           "BIG_MULTI_SELECT": "#/components/schemas/FilterValueMultiSelect"
           "MULTI_SELECT": "#/components/schemas/FilterValueBigMultiSelect"
       oneOf:
+        - $ref: "#/components/schemas/FilterValueDateRange"
         - $ref: "#/components/schemas/FilterValueNumberRange"
         - $ref: "#/components/schemas/FilterValueNumberRange"
         - $ref: "#/components/schemas/FilterValueNumberRange"

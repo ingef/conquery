@@ -1,6 +1,7 @@
 package com.bakdata.conquery.apiv1.query.concept.filter;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Set;
 import jakarta.validation.constraints.NotNull;
 import javax.annotation.Nonnull;
@@ -124,6 +125,15 @@ public abstract class FilterValue<VALUE> {
 	public static class CQIntegerFilter extends FilterValue<Long> {
 		@JsonCreator
 		public CQIntegerFilter(FilterId filter, Long value) {
+			super(filter, value);
+		}
+	}
+
+	@CPSType(id = FrontendFilterType.Fields.DATE_RANGE, base = FilterValue.class)
+	@ToString(callSuper = true)
+	public static class CQDateRangeFilter extends FilterValue<Range<LocalDate>> {
+		@JsonCreator
+		public CQDateRangeFilter(FilterId filter, Range<LocalDate> value) {
 			super(filter, value);
 		}
 	}

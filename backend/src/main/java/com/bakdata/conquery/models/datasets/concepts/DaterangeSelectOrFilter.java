@@ -49,7 +49,7 @@ public interface DaterangeSelectOrFilter {
 	@JsonIgnore
 	@ValidationMethod(message = "Start and end column must be part of the same table.")
 	default boolean isOfSameTable() {
-		if (getColumn() != null) {
+		if (getColumn() != null || getStartColumn() == null || getEndColumn() == null) {
 			return true;
 		}
 		return getStartColumn().getTable().equals(getEndColumn().getTable());
