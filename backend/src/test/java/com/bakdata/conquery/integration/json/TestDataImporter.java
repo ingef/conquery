@@ -27,6 +27,9 @@ public interface TestDataImporter {
 	void importTableContents(StandaloneSupport support, Collection<RequiredTable> tables) throws Exception;
 
 	default void importSearchIndexes(StandaloneSupport support, List<SearchIndex> searchIndices) {
+		if (searchIndices.isEmpty()) {
+			return;
+		}
 		waitUntilDone(support, () -> LoadingUtil.importSearchIndexes(support, searchIndices));
 	}
 
@@ -35,6 +38,9 @@ public interface TestDataImporter {
 	}
 
 	default void importSecondaryIds(StandaloneSupport support, List<RequiredSecondaryId> secondaryIds) {
+		if (secondaryIds.isEmpty()) {
+			return;
+		}
 		waitUntilDone(support, () -> LoadingUtil.importSecondaryIds(support, secondaryIds));
 	}
 

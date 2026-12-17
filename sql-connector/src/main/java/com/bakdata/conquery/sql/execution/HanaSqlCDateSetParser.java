@@ -2,11 +2,9 @@ package com.bakdata.conquery.sql.execution;
 
 import static com.bakdata.conquery.sql.conversion.dialect.hana.HanaSqlFunctionProvider.DATE_SET_SEPARATOR;
 
-import java.util.Collections;
-import java.util.Set;
+import java.time.format.DateTimeFormatter;
 
 import com.bakdata.conquery.sql.conversion.dialect.hana.HanaSqlFunctionProvider;
-import com.bakdata.conquery.util.DateReader;
 
 public class HanaSqlCDateSetParser extends DefaultCDateSetParser {
 	private static final String DATE_RANGE_SEP = "/";
@@ -21,7 +19,7 @@ public class HanaSqlCDateSetParser extends DefaultCDateSetParser {
 
 	public HanaSqlCDateSetParser() {
 		super(
-				new DateReader(Set.of("yyyy-M-dd"), Collections.emptyList(), Collections.emptyList()),
+				DateTimeFormatter.ofPattern("yyyy-M-dd"),
 				Character.toString(DATE_SET_SEPARATOR),
 				DATE_RANGE_SEP,
 				HanaSqlFunctionProvider.MIN_DATE_VALUE,

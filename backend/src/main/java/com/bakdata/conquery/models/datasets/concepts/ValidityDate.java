@@ -115,8 +115,8 @@ public class ValidityDate extends LabeledNamespaceIdentifiable<ValidityDateId> i
 				return null;
 			}
 
-			final int start = hasStart ? bucket.getDate(event, resolvedStartColumn) : Integer.MIN_VALUE;
-			final int end = hasEnd ? bucket.getDate(event, resolvedEndColumn) : Integer.MAX_VALUE;
+			final int start = hasStart ? bucket.getDate(event, resolvedStartColumn) : CDateRange.NEGATIVE_INFINITY;
+			final int end = hasEnd ? bucket.getDate(event, resolvedEndColumn) : CDateRange.POSITIVE_INFINITY;
 
 			return CDateRange.of(start, end);
 		};

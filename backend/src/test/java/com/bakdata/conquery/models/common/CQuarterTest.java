@@ -8,7 +8,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.IntStream;
 
-import com.google.common.primitives.Ints;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -30,8 +29,8 @@ class CQuarterTest {
 
 	@ParameterizedTest(name = "{0}") @MethodSource
 	public void testLastDay(LocalDate first, LocalDate last) {
-		int firstEpoch = Ints.checkedCast(first.toEpochDay());
-		int lastEpoch = Ints.checkedCast(last.toEpochDay());
+		final int firstEpoch = CDate.ofLocalDate(first);
+		final int lastEpoch = CDate.ofLocalDate(last);
 		assertThat(CQuarter.getLastDay(firstEpoch)).isEqualTo(lastEpoch);
 	}
 }

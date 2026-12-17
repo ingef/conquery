@@ -2,6 +2,7 @@ package com.bakdata.conquery.sql.execution;
 
 import java.io.StringReader;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -12,16 +13,13 @@ import java.util.stream.Stream;
 
 import com.bakdata.conquery.models.common.CDate;
 import com.bakdata.conquery.models.common.daterange.CDateRange;
-import com.bakdata.conquery.util.DateReader;
-import com.google.common.base.Preconditions;
-import com.google.common.base.Strings;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 
 @Data
 @RequiredArgsConstructor
 public class DefaultCDateSetParser implements SqlCDateSetParser {
-	private final DateReader dateReader;
+	private final DateTimeFormatter dateFormat;
 
 	private final String dateSetSep;
 	private final String dateRangeSep;
@@ -36,13 +34,10 @@ public class DefaultCDateSetParser implements SqlCDateSetParser {
 	private final String dateSetEnd;
 	private final String emptyDateSet;
 
-	//TODO clean this up and use provided dateReader instead of Date.valueOf
-	//TODO can probably be unified with Hana implementation by supplying separators as fields
-
 	@Override
 	public List<List<Integer>> toEpochDayRangeList(String multiDateRange) {
 
-		if (Strings.isNullOrEmpty(multiDateRange) || emptyDateSet.equals(multiDateRange)) {
+		if (multiDateRange == null || multiDateRange.isEmpty() || emptyDateSet.equals(multiDateRange)) {
 			return Collections.emptyList();
 		}
 
@@ -76,31 +71,32 @@ public class DefaultCDateSetParser implements SqlCDateSetParser {
 
 		String[] dates = daterange.split(dateRangeSep);
 
-		Preconditions.checkArgument(dates.length == 2, "Dateranges must have a start and end.");
+		if (dates.length != 2) {
+			throw new IllegalArgumentException("Dateranges must have a start and end.");
+		}
 
 		return tupleFromStrings(dates[0].substring(1), dates[1]);
 	}
 
 	private List<Integer> tupleFromStrings(String begin, String end) {
 		// the dateranges have always an included start date marked by a [
-		int startDate;
+		final int startDate;
 
 		if (begin.equals(dateRangeMinValue)) {
 			startDate = CDateRange.NEGATIVE_INFINITY;
 		}
 		else {
-			startDate = CDate.ofLocalDate(dateReader.parseToLocalDate(begin));
+			startDate = CDate.ofLocalDate(LocalDate.parse(begin, dateFormat));
 		}
 
-		String endDateExpression = end.substring(0, end.length() - 1);
+		final String endDateExpression = end.substring(0, end.length() - 1);
 		int endDate;
 
 		if (endDateExpression.equals(dateRangeMaxValue)) {
 			endDate = CDateRange.POSITIVE_INFINITY;
 		}
 		else {
-			LocalDate dateValue = dateReader.parseToLocalDate(endDateExpression);
-			endDate = CDate.ofLocalDate(dateValue);
+			endDate = CDate.ofLocalDate(LocalDate.parse(endDateExpression, dateFormat));
 			if (end.endsWith(dateRangeEndExclusive)) {
 				endDate -= 1;
 			}

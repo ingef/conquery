@@ -54,8 +54,8 @@ public class UpdateMatchingStatsMessage extends WorkerMessage {
 
 	@Nullable
 	private static CDateRange spannedValidityDates(Bucket bucket, int event, Iterable<Column> dateColumns) {
-		int maxDate = Integer.MIN_VALUE;
-		int minDate = Integer.MAX_VALUE;
+		int maxDate = CDateRange.NEGATIVE_INFINITY;
+		int minDate = CDateRange.POSITIVE_INFINITY;
 
 		for (Column c : dateColumns) {
 
@@ -76,13 +76,13 @@ public class UpdateMatchingStatsMessage extends WorkerMessage {
 
 		final CDateRange span;
 
-		if (minDate == Integer.MAX_VALUE && maxDate == Integer.MIN_VALUE) {
+		if (minDate == CDateRange.POSITIVE_INFINITY && maxDate == CDateRange.NEGATIVE_INFINITY) {
 			span = null;
 		}
-		else if (minDate == Integer.MAX_VALUE) {
+		else if (minDate == CDateRange.POSITIVE_INFINITY) {
 			span = CDateRange.atMost(maxDate);
 		}
-		else if (maxDate == Integer.MIN_VALUE) {
+		else if (maxDate == CDateRange.NEGATIVE_INFINITY) {
 			span = CDateRange.atLeast(minDate);
 		}
 		else {

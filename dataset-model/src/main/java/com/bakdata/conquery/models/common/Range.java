@@ -7,7 +7,6 @@ import java.util.Optional;
 import com.fasterxml.jackson.annotation.JsonCreator;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
-import io.dropwizard.validation.ValidationMethod;
 import lombok.EqualsAndHashCode;
 import lombok.Getter;
 import lombok.NonNull;
@@ -30,7 +29,7 @@ public class Range<T extends Comparable<? super T>> implements IRange<T, Range<T
 		}
 	}
 
-	@ValidationMethod(message = "If a range is not open in one direction, min needs to be less or equal to max")
+	@Override
 	@JsonIgnore
 	public final boolean isOrdered() {
 		return isOpen() || min.compareTo(max) <= 0;

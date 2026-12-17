@@ -39,7 +39,7 @@ public final class QuarterUtils {
 	}
 
 	public static LocalDate getFirstDayOfQuarter(int epochDay) {
-		return LocalDate.ofEpochDay(epochDay).with(FIRST_DAY_OF_QUARTER_ADJUSTER);
+		return getFirstDayOfQuarter(CDate.toLocalDate(epochDay));
 	}
 
 	public static LocalDate getFirstDayOfQuarter(LocalDate date) {
@@ -47,7 +47,7 @@ public final class QuarterUtils {
 	}
 
 	public static LocalDate getLastDayOfQuarter(int epochDay) {
-		return LocalDate.ofEpochDay(epochDay).with(LAST_DAY_OF_QUARTER_ADJUSTER);
+		return getLastDayOfQuarter(CDate.toLocalDate(epochDay));
 	}
 
 	public static LocalDate getLastDayOfQuarter(LocalDate date) {

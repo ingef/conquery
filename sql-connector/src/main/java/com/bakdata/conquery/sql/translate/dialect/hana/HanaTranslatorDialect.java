@@ -34,7 +34,7 @@ public class HanaTranslatorDialect implements TranslatorDialect {
   public static final String MIN_DATE_VALUE = "0001-01-01";
   public static final String DATERANGE_SEPARATOR = "/";
   private static final char DATE_SET_SEPARATOR = SqlResultEncoding.UNIT_SEPARATOR;
-  private final Field<Date> unixEpoch = toDateField("1970-01-01");
+  private final Field<Date> unixEpoch = toDateField(LocalDate.EPOCH.toString());
 
   @Override
   public int getNameMaxLength() {

@@ -26,19 +26,6 @@ public interface IRange<VALUE extends Comparable<? super VALUE>, CLASS extends I
 
 	CLASS span(@NonNull CLASS other);
 
-	default com.google.common.collect.Range<VALUE> toGuavaRange() {
-		if(isAtLeast()) {
-			return com.google.common.collect.Range.atLeast(getMin());
-		}
-		if(isAtMost()) {
-			return com.google.common.collect.Range.atMost(getMax());
-		}
-		if(isAll()) {
-			return com.google.common.collect.Range.all();
-		}
-		return com.google.common.collect.Range.closed(getMin(), getMax());
-	}
-
 	default boolean intersects(CLASS other) {
 		if(other == null) {
 			return false;

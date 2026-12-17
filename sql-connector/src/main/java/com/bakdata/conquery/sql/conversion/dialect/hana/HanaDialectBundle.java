@@ -1,6 +1,8 @@
 package com.bakdata.conquery.sql.conversion.dialect.hana;
 
-import com.bakdata.conquery.models.config.ConqueryConfig;
+import java.time.LocalDate;
+import java.util.function.Function;
+
 import com.bakdata.conquery.models.config.Dialect;
 import com.bakdata.conquery.models.datasets.MajorTypeId;
 import com.bakdata.conquery.sql.conversion.dialect.DialectBundle;
@@ -27,8 +29,8 @@ public class HanaDialectBundle implements DialectBundle {
 	}
 
 	@Override
-	public ResultSetProcessor getResultSetProcessor(ConqueryConfig config) {
-		return new DefaultResultSetProcessor(config, dateSetParser);
+	public ResultSetProcessor getResultSetProcessor(Function<String, LocalDate> dateParser) {
+		return new DefaultResultSetProcessor(dateParser, dateSetParser);
 	}
 
 	@Override

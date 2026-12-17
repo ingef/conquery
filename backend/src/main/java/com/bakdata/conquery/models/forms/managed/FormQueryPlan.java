@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.OptionalInt;
 
+import com.bakdata.conquery.models.common.CDate;
 import com.bakdata.conquery.models.common.CDateSet;
 import com.bakdata.conquery.models.forms.util.DateContext;
 import com.bakdata.conquery.models.forms.util.Resolution;
@@ -149,7 +150,7 @@ public class FormQueryPlan implements QueryPlan<MultilineEntityResult> {
 		result[1] = dateContext.getIndex();
 		// add event date
 		if (dateContext.getEventDate() != null) {
-			result[2] = dateContext.getEventDate().toEpochDay();
+			result[2] = (long) CDate.ofLocalDate(dateContext.getEventDate());
 		}
 		//add date range at [2] or [3]
 		result[getDateRangeResultPosition()] = dateContext.getDateRange();
