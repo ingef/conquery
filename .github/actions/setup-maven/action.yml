@@ -1,0 +1,22 @@
+name: Set up Maven
+description: Configure JDK 21, the Maven Central mirror, and the dependency cache
+inputs:
+  cache-read-only:
+    description: Only restore the Maven dependency cache
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
+      with:
+        distribution: temurin
+        java-version: '21'
+        overwrite-settings: false
+        cache: maven
+        mvn-mirrors: google-maven-central:https://maven-central.storage-download.googleapis.com/maven2/:central
+        cache-read-only: ${{ inputs.cache-read-only }}
+        cache-dependency-path: |
+          **/pom.xml
+          **/.mvn/wrapper/maven-wrapper.properties
+          **/.mvn/extensions.xml
+          .github/actions/setup-maven/settings.xml

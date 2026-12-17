@@ -13,12 +13,15 @@ WORKDIR /app
 
 # Fetch dependencies first
 COPY ./pom.xml .
+COPY ./dataset-model/pom.xml ./dataset-model/
+COPY ./sql-connector/pom.xml ./sql-connector/
 COPY ./backend/pom.xml ./backend/
 COPY ./executable/pom.xml ./executable/
 COPY ./autodoc/pom.xml ./autodoc/
 COPY ./news-service/pom.xml ./news-service/
 
-RUN mvn dependency:go-offline -Dsilent=true -DexcludeGroupIds="com.bakdata.conquery" -pl backend -am
+RUN --mount=type=secret,id=maven-settings,target=/root/.m2/settings.xml \
+    mvn dependency:go-offline -Dsilent=true -DexcludeGroupIds="com.bakdata.conquery" -pl backend -am
 
 # Then copy the rest
 COPY . .
@@ -27,7 +30,8 @@ COPY . .
 COPY --from=version-extractor /app/git_describe.txt .
 
 # Build
-RUN ./scripts/build_backend_version.sh `cat git_describe.txt`
+RUN --mount=type=secret,id=maven-settings,target=/root/.m2/settings.xml \
+    ./scripts/build_backend_version.sh `cat git_describe.txt`
 
 
 # Runner

@@ -59,6 +59,7 @@ jobs:
         with:
           context: .
           file: backend.Dockerfile
+          secret-files: maven-settings=.github/actions/setup-maven/settings.xml
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}

@@ -10,6 +10,7 @@ on:
     paths:
       - "**/*.java"
       - ".gitattributes"
+      - ".github/actions/setup-maven/**"
       - ".github/workflows/check_java_formatting.yml"
       - "pom.xml"
 
@@ -20,12 +21,6 @@ jobs:
       - uses: actions/checkout@v6
         with:
           submodules: true
-      - name: Set up JDK
-        uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: 21
-          cache: maven
-          cache-read-only: true
+      - uses: ./.github/actions/setup-maven
       - name: Check Java source hygiene
         run: mvn -B -ntp spotless:check
