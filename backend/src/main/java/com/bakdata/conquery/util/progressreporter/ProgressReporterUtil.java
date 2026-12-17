@@ -22,7 +22,7 @@ public class ProgressReporterUtil {
 	/* package */ final static String UNKNOWN = "unknown     ";
 	/* package */ final static String MAX_PROGRESS = "done";
 
-	/* package */ String buildProgressReportString(boolean done, long progress, long maxProgress, long elapsedMillis, long waitedMillis) {
+	public String buildProgressReportString(boolean done, long progress, long maxProgress, long elapsedMillis, long waitedMillis) {
 		if (done) {
 			return ProgressReporterUtil.MAX_PROGRESS;
 		}
