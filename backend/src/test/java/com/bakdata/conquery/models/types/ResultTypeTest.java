@@ -92,7 +92,7 @@ public class ResultTypeTest {
 					   Arguments.of(PLAIN, ResultType.Primitive.BOOLEAN, true, "1"),
 					   Arguments.of(PLAIN, ResultType.Primitive.BOOLEAN, false, "0"),
 					   Arguments.of(PLAIN, ResultType.Primitive.STRING, "test", "test"),
-					   Arguments.of(PLAIN, ResultType.Primitive.DATE, LocalDate.of(2013, 7, 12).toEpochDay(), "2013-07-12"),
+					   Arguments.of(PLAIN, ResultType.Primitive.DATE, (long) CDate.ofLocalDate(LocalDate.of(2013, 7, 12)), "2013-07-12"),
 					   Arguments.of(PLAIN, ResultType.Primitive.INTEGER, 51839274L, "51839274"),
 					   Arguments.of(PLAIN, ResultType.Primitive.MONEY, new BigDecimal(51839274L), "51839274"),
 					   Arguments.of(PLAIN, ResultType.Primitive.NUMERIC, 0.2, "0.2"),

@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
+import com.bakdata.conquery.models.common.CDate;
 import lombok.RequiredArgsConstructor;
 
 @RequiredArgsConstructor
@@ -65,7 +66,7 @@ public class DefaultResultSetProcessor implements ResultSetProcessor {
 		if (dateString == null) {
 			return null;
 		}
-		return (int) dateParser.apply(dateString).toEpochDay();
+		return CDate.ofLocalDate(dateParser.apply(dateString));
 	}
 
 	@Override
@@ -114,7 +115,7 @@ public class DefaultResultSetProcessor implements ResultSetProcessor {
 	}
 
 	private Number parseWithDateReader(String string) {
-		return dateParser.apply(string).toEpochDay();
+		return (long) CDate.ofLocalDate(dateParser.apply(string));
 	}
 
 	private <T> List<T> list(ResultSet resultSet, int columnIndex, Function<String, T> parseFunction) throws SQLException {

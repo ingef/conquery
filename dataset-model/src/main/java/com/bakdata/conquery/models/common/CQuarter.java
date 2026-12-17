@@ -1,8 +1,6 @@
 package com.bakdata.conquery.models.common;
 
 import com.bakdata.conquery.models.common.daterange.CDateRange;
-import com.google.common.primitives.Ints;
-
 import lombok.experimental.UtilityClass;
 
 @UtilityClass
@@ -12,6 +10,6 @@ public final class CQuarter {
 	}
 
 	public int getLastDay(int firstEpoch) {
-		return Ints.checkedCast(QuarterUtils.getLastDayOfQuarter(firstEpoch).toEpochDay());
+		return CDate.ofLocalDate(QuarterUtils.getLastDayOfQuarter(firstEpoch));
 	}
 }

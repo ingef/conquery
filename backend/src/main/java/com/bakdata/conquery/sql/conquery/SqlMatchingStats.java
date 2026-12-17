@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Stream;
 
+import com.bakdata.conquery.models.common.daterange.CDateRange;
 import com.bakdata.conquery.models.datasets.Column;
 import com.bakdata.conquery.models.datasets.concepts.ConceptElement;
 import com.bakdata.conquery.models.datasets.concepts.Connector;
@@ -245,8 +246,8 @@ public class SqlMatchingStats {
                         Integer min = record.value3();
                         Integer max = record.value4();
 
-                        int minDate = min != null ? min : Integer.MAX_VALUE;
-                        int maxDate = max != null ? max : Integer.MIN_VALUE;
+                        final int minDate = min != null ? min : CDateRange.POSITIVE_INFINITY;
+                        final int maxDate = max != null ? max : CDateRange.NEGATIVE_INFINITY;
 
                         assignStatsToPath(resolvedId, matchingStats, entity, minDate, maxDate);
                     });

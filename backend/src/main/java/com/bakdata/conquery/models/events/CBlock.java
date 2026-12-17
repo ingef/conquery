@@ -156,8 +156,8 @@ public class CBlock extends NamespacedIdentifiable<CBlockId> {
 
 				// We unroll span for the whole bucket/entity, this avoids costly reallocation in a loop
 				// First we initialize the values to illegal values, making Min/Max easier
-				int max = Integer.MIN_VALUE;
-				int min = Integer.MAX_VALUE;
+				int max = CDateRange.NEGATIVE_INFINITY;
+				int min = CDateRange.POSITIVE_INFINITY;
 
 				for (int event = bucket.getEntityStart(entity); event < end; event++) {
 
@@ -177,7 +177,7 @@ public class CBlock extends NamespacedIdentifiable<CBlockId> {
 				}
 
 
-				if (max == Integer.MIN_VALUE && min == Integer.MAX_VALUE) {
+				if (max == CDateRange.NEGATIVE_INFINITY && min == CDateRange.POSITIVE_INFINITY) {
 					// No values were encountered
 					continue;
 				}

@@ -11,6 +11,8 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+import com.bakdata.conquery.models.common.CDate;
+import com.bakdata.conquery.models.common.daterange.CDateRange;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 
@@ -78,23 +80,23 @@ public class DefaultCDateSetParser implements SqlCDateSetParser {
 
 	private List<Integer> tupleFromStrings(String begin, String end) {
 		// the dateranges have always an included start date marked by a [
-		int startDate;
+		final int startDate;
 
 		if (begin.equals(dateRangeMinValue)) {
-			startDate = Integer.MIN_VALUE;
+			startDate = CDateRange.NEGATIVE_INFINITY;
 		}
 		else {
-			startDate = Math.toIntExact(LocalDate.parse(begin, dateFormat).toEpochDay());
+			startDate = CDate.ofLocalDate(LocalDate.parse(begin, dateFormat));
 		}
 
-		String endDateExpression = end.substring(0, end.length() - 1);
+		final String endDateExpression = end.substring(0, end.length() - 1);
 		int endDate;
 
 		if (endDateExpression.equals(dateRangeMaxValue)) {
-			endDate = Integer.MAX_VALUE;
+			endDate = CDateRange.POSITIVE_INFINITY;
 		}
 		else {
-			endDate = Math.toIntExact(LocalDate.parse(endDateExpression, dateFormat).toEpochDay());
+			endDate = CDate.ofLocalDate(LocalDate.parse(endDateExpression, dateFormat));
 			if (end.endsWith(dateRangeEndExclusive)) {
 				endDate -= 1;
 			}

@@ -12,6 +12,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.function.Function;
 
+import com.bakdata.conquery.models.common.CDate;
+import com.bakdata.conquery.models.common.daterange.CDateRange;
 import com.bakdata.conquery.sql.execution.DefaultResultSetProcessor;
 
 public class ClickhouseResultSetProcessor extends DefaultResultSetProcessor {
@@ -35,27 +37,12 @@ public class ClickhouseResultSetProcessor extends DefaultResultSetProcessor {
 			throw new IllegalArgumentException("Dateranges must have a start and end.");
 		}
 
-		String startDateExpression = dates[0];
-		int startDate;
-		if (startDateExpression.equals(ClickhouseFunctionProvider.MIN_DATE_VALUE)) {
-			startDate = Integer.MIN_VALUE;
-		}
-		else {
-			LocalDate dateValue = Date.valueOf(startDateExpression).toLocalDate();
-			startDate = Math.toIntExact(dateValue.toEpochDay());
-		}
-
-		String endDateExpression = dates[1];
-		int endDate;
-		if (endDateExpression.equals(ClickhouseFunctionProvider.MAX_DATE_VALUE)) {
-			endDate = Integer.MAX_VALUE;
-		}
-		else {
-			LocalDate dateValue = Date.valueOf(endDateExpression).toLocalDate();
-			endDate = Math.toIntExact(dateValue.toEpochDay());
-		}
-
-		return List.of(startDate, endDate);
+		final int startDate = CDate.ofLocalDate(Date.valueOf(dates[0]).toLocalDate());
+		final int endDate = CDate.ofLocalDate(Date.valueOf(dates[1]).toLocalDate());
+		return List.of(
+				startDate == ClickhouseFunctionProvider.MIN_DATE_VALUE ? CDateRange.NEGATIVE_INFINITY : startDate,
+				endDate == ClickhouseFunctionProvider.MAX_DATE_VALUE ? CDateRange.POSITIVE_INFINITY : endDate
+		);
 	}
 
 	public List<List<Integer>> toEpochDayRangeList(List<Object[]> raw) {
@@ -72,10 +59,10 @@ public class ClickhouseResultSetProcessor extends DefaultResultSetProcessor {
 			int end = (Integer) rawTuple[1];
 
 			if (begin == ClickhouseFunctionProvider.MIN_DATE_VALUE) {
-				begin = Integer.MIN_VALUE;
+				begin = CDateRange.NEGATIVE_INFINITY;
 			}
 			if (end == ClickhouseFunctionProvider.MAX_DATE_VALUE) {
-				end = Integer.MAX_VALUE;
+				end = CDateRange.POSITIVE_INFINITY;
 			}
 			else {
 				end--;

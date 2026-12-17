@@ -11,6 +11,8 @@ import java.util.Collection;
 import java.util.List;
 import java.util.function.Function;
 
+import com.bakdata.conquery.models.common.CDate;
+import com.bakdata.conquery.models.common.daterange.CDateRange;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
 import com.bakdata.conquery.sql.mapping.ConceptIdMappingTable;
 import com.bakdata.conquery.sql.model.range.DateRange;
@@ -37,7 +39,7 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 	public static final char DATE_SET_SEPARATOR = UNIT_SEPARATOR;
 	private static final String ANY_CHAR_REGEX = ".*";
 	private static final String NOP_TABLE = "DUMMY";
-	private final Field<Date> unixEpoch = toDateField("1970-01-01");
+	private final Field<Date> unixEpoch = toDateField(LocalDate.EPOCH.toString());
 
 	/** HANA requires a separate VALUES statement per mapping row. */
 	@Override
@@ -85,7 +87,7 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 
 		final String start = daterange.minimum().map(LocalDate::toString).orElse(MIN_DATE_VALUE);
 		final String end = daterange.maximum().map(maximum -> {
-			if (maximum.toEpochDay() == Integer.MAX_VALUE) {
+			if (maximum.equals(CDate.toLocalDate(CDateRange.POSITIVE_INFINITY))) {
 				throw new UnsupportedOperationException(
 						"Given daterange has an upper bound of CDateRange.POSITIVE_INFINITY, which is not supported by ConQuery's HANA dialect.");
 			}

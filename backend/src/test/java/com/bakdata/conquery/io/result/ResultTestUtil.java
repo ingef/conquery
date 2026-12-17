@@ -10,6 +10,7 @@ import java.util.stream.Stream;
 import com.bakdata.conquery.apiv1.query.concept.specific.CQConcept;
 import com.bakdata.conquery.io.storage.MetaStorage;
 import com.bakdata.conquery.io.storage.NamespacedStorage;
+import com.bakdata.conquery.models.common.daterange.CDateRange;
 import com.bakdata.conquery.models.datasets.Dataset;
 import com.bakdata.conquery.models.datasets.concepts.select.Select;
 import com.bakdata.conquery.models.datasets.concepts.tree.TreeConcept;
@@ -126,7 +127,7 @@ public class ResultTestUtil {
 					   }
 					   ),
 					   new SinglelineEntityResult("2", new Object[]{
-							   Boolean.FALSE, null, null, null, null, null, null, List.of(), List.of(List.of(1234, Integer.MAX_VALUE)), List.of()
+							   Boolean.FALSE, null, null, null, null, null, null, List.of(), List.of(List.of(1234, CDateRange.POSITIVE_INFINITY)), List.of()
 					   }
 					   ),
 					   new SinglelineEntityResult("2", new Object[]{Boolean.TRUE, null, null, null, null, null, null, List.of(false, false), null, null}),

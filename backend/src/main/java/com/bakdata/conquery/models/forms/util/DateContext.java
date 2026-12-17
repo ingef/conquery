@@ -273,7 +273,7 @@ public class DateContext {
 					case QUARTERS:
 						LocalDate eventRangeStart = QuarterUtils.getFirstDayOfQuarter(event);
 						LocalDate eventRangeEnd = QuarterUtils.getLastDayOfQuarter(
-							LocalDate.ofEpochDay(event).plus(outcomeTime - 1, IsoFields.QUARTER_YEARS));
+							CDate.toLocalDate(event).plus(outcomeTime - 1, IsoFields.QUARTER_YEARS));
 						return CDateRange.of(eventRangeStart, eventRangeEnd);
 					default:
 						throw new IllegalArgumentException("Unsupported Resolution: " + resolution);

@@ -70,18 +70,18 @@ public class MatchingStats {
 	public static class Entry {
 		private long numberOfEvents;
 		private long numberOfEntities;
-		private int minDate = Integer.MAX_VALUE;
-		private int maxDate = Integer.MIN_VALUE;
+		private int minDate = CDateRange.POSITIVE_INFINITY;
+		private int maxDate = CDateRange.NEGATIVE_INFINITY;
 
 		@JsonIgnore
 		public CDateRange getSpan() {
-			if (minDate == Integer.MAX_VALUE && maxDate == Integer.MIN_VALUE) {
+			if (minDate == CDateRange.POSITIVE_INFINITY && maxDate == CDateRange.NEGATIVE_INFINITY) {
 				return null;
 			}
 
 			return CDateRange.of(
-					minDate == Integer.MAX_VALUE ? Integer.MIN_VALUE : minDate,
-					maxDate == Integer.MIN_VALUE ? Integer.MAX_VALUE : maxDate
+					minDate == CDateRange.POSITIVE_INFINITY ? CDateRange.NEGATIVE_INFINITY : minDate,
+					maxDate == CDateRange.NEGATIVE_INFINITY ? CDateRange.POSITIVE_INFINITY : maxDate
 			);
 		}
 
@@ -99,8 +99,8 @@ public class MatchingStats {
 		private LongSet foundEntities = new LongLinkedOpenHashSet();
 		private long numberOfEvents;
 		private long numberOfEntities;
-		private int minDate = Integer.MAX_VALUE;
-		private int maxDate = Integer.MIN_VALUE;
+		private int minDate = CDateRange.POSITIVE_INFINITY;
+		private int maxDate = CDateRange.NEGATIVE_INFINITY;
 
 		public static long hashEntity(String entity){
 			return hash.hashBytes(Strings.toByteArray(entity)).asLong();
@@ -109,8 +109,8 @@ public class MatchingStats {
 		public void addEvents(long hashedEntity, int nEvents, CDateRange span) {
 			addEvents(
 					hashedEntity, nEvents,
-					span != null && span.hasLowerBound() ? span.getMinValue() : Integer.MAX_VALUE,
-					span != null && span.hasUpperBound() ? span.getMaxValue() : Integer.MIN_VALUE
+					span != null && span.hasLowerBound() ? span.getMinValue() : CDateRange.POSITIVE_INFINITY,
+					span != null && span.hasUpperBound() ? span.getMaxValue() : CDateRange.NEGATIVE_INFINITY
 			);
 		}
 
@@ -126,11 +126,11 @@ public class MatchingStats {
 				numberOfEntities++;
 			}
 
-			if (eventMaxDate != Integer.MIN_VALUE) {
+			if (eventMaxDate != CDateRange.NEGATIVE_INFINITY) {
 				maxDate = Math.max(eventMaxDate, maxDate);
 			}
 
-			if (eventMinDate != Integer.MAX_VALUE) {
+			if (eventMinDate != CDateRange.POSITIVE_INFINITY) {
 				minDate = Math.min(eventMinDate, minDate);
 			}
 		}
