@@ -1,0 +1,68 @@
+{
+  "type": "QUERY_TEST",
+  "label": "DATE_DISTANCE_AGGREGATOR without restriction Test",
+  "expectedCsv": "tests/aggregator/DATE_DISTANCE_AGGREGATOR/expected_no_restriction.csv",
+  "query": {
+    "type": "CONCEPT_QUERY",
+    "root": {
+      "type": "CONCEPT",
+      "ids": [
+        "concept"
+      ],
+      "tables": [
+        {
+          "id": "concept.connector",
+          "selects": "concept.connector.select"
+        }
+      ]
+    }
+  },
+  "concepts": [
+    {
+      "name": "concept",
+      "type": "TREE",
+      "connectors": [
+        {
+          "name": "connector",
+          "table": "table",
+          "validityDates": {
+            "name": "date",
+            "startColumn": "table.start",
+            "endColumn": "table.end"
+          },
+          "selects": {
+            "name": "select",
+            "type": "DATE_DISTANCE",
+            "column": "table.datum"
+          }
+        }
+      ]
+    }
+  ],
+  "content": {
+    "tables": [
+      {
+        "csv": "tests/aggregator/DATE_DISTANCE_AGGREGATOR/content.csv",
+        "name": "table",
+        "primaryColumn": {
+          "name": "pid",
+          "type": "STRING"
+        },
+        "columns": [
+          {
+            "name": "start",
+            "type": "DATE"
+          },
+          {
+            "name": "end",
+            "type": "DATE"
+          },
+          {
+            "name": "datum",
+            "type": "DATE"
+          }
+        ]
+      }
+    ]
+  }
+}

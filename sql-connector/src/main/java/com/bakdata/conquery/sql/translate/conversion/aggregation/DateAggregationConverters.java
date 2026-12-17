@@ -3,6 +3,7 @@ package com.bakdata.conquery.sql.translate.conversion.aggregation;
 import java.math.BigDecimal;
 import java.sql.Date;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -25,6 +26,7 @@ import com.bakdata.conquery.sql.translate.query.concept.ConceptCteStep;
 import com.bakdata.conquery.sql.translate.query.interval.IntervalPackingSelectPreparation;
 import com.bakdata.conquery.sql.translate.query.interval.IntervalPackingSelectTranslator;
 import lombok.experimental.UtilityClass;
+import org.jooq.Condition;
 import org.jooq.Field;
 import org.jooq.impl.DSL;
 
@@ -58,17 +60,38 @@ final class DateAggregationConverters {
 	}
 
 	static CommonAggregationSelect<BigDecimal> durationSum(DurationSumAggregation aggregation, AggregationConversionContext context) {
-		// Preserve the existing SQL path: intervals are packed without applying distinctBy.
-		TranslatorDialect dialect = context.dialect();
-		ColumnDateRange dates = dateRange(aggregation.dates(), context).as(context.alias());
-		List<SingleColumnSqlSelect> roots = dates.toFields().stream()
-				.<SingleColumnSqlSelect>map(field -> new FieldWrapper<>(field, requiredColumns(aggregation.dates())))
-				.toList();
-		IntervalPackingSelectPreparation preparation = IntervalPackingSelectTranslator.prepareArbitrarySelect(
+		final TranslatorDialect dialect = context.dialect();
+		final ColumnDateRange dates = dateRange(aggregation.dates(), context).as(context.alias());
+		final String source = context.tables().getPredecessor(ConceptCteStep.AGGREGATION_SELECT);
+		final String[] requiredColumns = requiredColumns(aggregation.dates());
+		final List<SingleColumnSqlSelect> roots = new ArrayList<>();
+		dates.toFields().forEach(field -> roots.add(new FieldWrapper<>(field, requiredColumns)));
+		final List<Condition> inputConditions = new ArrayList<>();
+
+		if (!aggregation.distinctBy().isEmpty()) {
+			// Deduplicate events before their intervals can be merged by the packer.
+			final List<ExtractingSqlSelect<Object>> distinctKeys = aggregation.distinctBy().stream()
+					.map(column -> SchemaSql.select(context.tables().getRootTable(), column, Object.class))
+					.toList();
+			roots.addAll(distinctKeys);
+			final FieldWrapper<Integer> rowNumber = PartitioningUtil.rowNumber(
+					context.preprocessingIds(),
+					Stream.concat(context.stratificationFields(), distinctKeys.stream().map(ExtractingSqlSelect::select)).toList(),
+					context.nameGenerator().intermediateColumnName(context.alias(), "row-number")
+			);
+			roots.add(rowNumber);
+			final Condition anyKeyPresent = DSL.or(distinctKeys.stream()
+					.map(key -> key.qualify(source).select().isNotNull())
+					.toList());
+			inputConditions.add(rowNumber.qualify(source).select().eq(DSL.inline(1)).and(anyKeyPresent));
+		}
+
+		final IntervalPackingSelectPreparation preparation = IntervalPackingSelectTranslator.prepareArbitrarySelect(
 				context.alias(),
-				context.tables().getPredecessor(ConceptCteStep.AGGREGATION_SELECT),
+				source,
 				context.ids(),
 				dates,
+				inputConditions,
 				dialect,
 				context.nameGenerator()
 		);

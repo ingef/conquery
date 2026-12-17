@@ -26,10 +26,7 @@ final class SumAggregationConverter {
 		String source = context.tables().cteName(ConceptCteStep.PREPROCESSING);
 		List<SingleColumnSqlSelect> roots = new ArrayList<>();
 		roots.add(SchemaSql.select(root, aggregation.column(), numberClass(aggregation.column())));
-		// The existing distinct-sum path ignores subtraction.
-		if (aggregation.distinctBy().isEmpty()) {
-			aggregation.subtractColumn().ifPresent(column -> roots.add(SchemaSql.select(root, column, numberClass(column))));
-		}
+		aggregation.subtractColumn().ifPresent(column -> roots.add(SchemaSql.select(root, column, numberClass(column))));
 		aggregation.distinctBy().forEach(column -> roots.add(SchemaSql.select(root, column, Object.class)));
 		// Distinct keys may also be the sum/subtract columns; project each physical column only once.
 		List<SingleColumnSqlSelect> rootSelects = new ArrayList<>();
@@ -54,7 +51,9 @@ final class SumAggregationConverter {
 				context.nameGenerator().intermediateColumnName(context.alias(), "row-number")
 		);
 		rootSelects.add(rowNumber);
-		final Field<? extends Number> value = DSL.coalesce(field(aggregation.column(), source), DSL.inline(0));
+		final Field<? extends Number> value = aggregation.subtractColumn().isPresent()
+				? value(aggregation, source)
+				: DSL.coalesce(field(aggregation.column(), source), DSL.inline(0));
 		final Field<? extends Number> firstValue = DSL.when(rowNumber.qualify(source).select().eq(DSL.inline(1)), value);
 		return CommonAggregationSelect.<BigDecimal>builder()
 				.rootSelects(rootSelects)

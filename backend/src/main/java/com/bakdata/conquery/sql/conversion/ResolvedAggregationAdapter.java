@@ -46,7 +46,7 @@ class ResolvedAggregationAdapter {
 		return new FlagsAggregation(resolved);
 	}
 
-	private static List<ResolvedColumn> columns(List<ColumnId> columns) {
+	static List<ResolvedColumn> columns(List<ColumnId> columns) {
 		return Optional.ofNullable(columns).orElseGet(List::of).stream()
 				.map(id -> ModelMapper.map(id.resolve())).toList();
 	}

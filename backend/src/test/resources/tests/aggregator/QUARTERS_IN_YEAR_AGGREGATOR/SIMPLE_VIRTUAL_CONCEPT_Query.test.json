@@ -24,14 +24,14 @@
           "name": "connector",
           "table": "table",
           "validityDates": {
-            "name": "datum",
-            "column": "table.datum"
+            "name": "date",
+            "column": "table.date"
           },
           "selects": [
             {
               "name": "select",
               "type": "QUARTERS_IN_YEAR",
-              "column": "table.behandlungsdatum"
+              "column": "table.value"
             }
           ]
         }
@@ -45,8 +45,8 @@
         "name": "table",
         "primaryColumn": {"name": "pid", "type": "STRING"},
         "columns": [
-          {"name": "behandlungsdatum", "type": "DATE"},
-          {"name": "datum", "type": "DATE"}
+          {"name": "value", "type": "DATE"},
+          {"name": "date", "type": "DATE"}
         ]
       }
     ]

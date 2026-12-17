@@ -3,7 +3,6 @@ package com.bakdata.conquery.sql.conversion;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.LinkedHashSet;
-import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -49,7 +48,8 @@ class ResolvedFilterAdapter {
 			case CountQuartersFilter quartersFilter -> aggregationFilter(filter.getName(),
 					new CountQuartersAggregation(ModelMapper.map(quartersFilter)), value);
 			case DurationSumFilter durationFilter -> aggregationFilter(filter.getName(),
-					new DurationSumAggregation(ModelMapper.map(durationFilter), List.of()), value);
+					new DurationSumAggregation(
+							ModelMapper.map(durationFilter), ResolvedAggregationAdapter.columns(durationFilter.getDistinctBy())), value);
 			case SumFilter<?> sumFilter -> aggregationFilter(filter.getName(),
 					ResolvedAggregationAdapter.sum(
 							sumFilter.getColumn().resolve(), sumFilter.getSubtractColumn(), sumFilter.getDistinctByColumn()), value);

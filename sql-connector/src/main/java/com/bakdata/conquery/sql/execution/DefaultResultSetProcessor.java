@@ -22,7 +22,7 @@ public class DefaultResultSetProcessor implements ResultSetProcessor {
 	 * <p>
 	 * For example, calling a primitives' ResultSet getter like getDouble, getInt etc. straightaway will never return null.
 	 */
-	private static <T> T checkForNullElseGet(ResultSet resultSet, int columnIndex, Getter getter, Class<T> resultType) throws SQLException {
+	private static <T> T safeGetAndCast(ResultSet resultSet, int columnIndex, Getter getter, Class<T> resultType) throws SQLException {
 
 		if (resultSet.getObject(columnIndex) == null) {
 			return null;
@@ -37,12 +37,12 @@ public class DefaultResultSetProcessor implements ResultSetProcessor {
 
 	@Override
 	public Integer getInteger(ResultSet resultSet, int columnIndex) throws SQLException {
-		return checkForNullElseGet(resultSet, columnIndex, resultSet::getInt, Integer.class);
+		return safeGetAndCast(resultSet, columnIndex, resultSet::getInt, Integer.class);
 	}
 
 	@Override
 	public Double getDouble(ResultSet resultSet, int columnIndex) throws SQLException {
-		return checkForNullElseGet(resultSet, columnIndex, resultSet::getDouble, Double.class);
+		return safeGetAndCast(resultSet, columnIndex, resultSet::getDouble, Double.class);
 	}
 
 	@Override
@@ -56,7 +56,7 @@ public class DefaultResultSetProcessor implements ResultSetProcessor {
 
 	@Override
 	public Boolean getBoolean(ResultSet resultSet, int columnIndex) throws SQLException {
-		return checkForNullElseGet(resultSet, columnIndex, resultSet::getBoolean, Boolean.class);
+		return safeGetAndCast(resultSet, columnIndex, resultSet::getBoolean, Boolean.class);
 	}
 
 	@Override

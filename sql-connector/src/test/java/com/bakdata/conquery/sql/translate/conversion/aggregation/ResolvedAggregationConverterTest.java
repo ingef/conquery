@@ -179,13 +179,15 @@ class ResolvedAggregationConverterTest {
 	}
 
 	@Test
-	void shouldIgnoreSubtractionInsideDistinctSumLikeExistingBackend() {
-		CommonAggregationSelect<?> result = converter.convert(new SumAggregation(AMOUNT, Optional.of(DISCOUNT), List.of(PERSON)), CONTEXT);
-		assertEquals(
-				"sum(case when \"preprocessing\".\"event-count-row-number\" = 1 then coalesce(\"preprocessing\".\"amount\", 0) end) as \"event-count\"",
-				render(result.getGroupBy().select())
-		);
-		assertEquals(List.of("\"events\".\"amount\"", "\"events\".\"person_id\""), renderRootSelects(result).subList(0, 2));
+	void shouldSubtractBeforeSummingDistinctRows() {
+		final CommonAggregationSelect<?> result = converter.convert(
+				new SumAggregation(AMOUNT, Optional.of(DISCOUNT), List.of(PERSON)), CONTEXT);
+		assertEquals(List.of("\"events\".\"amount\"", "\"events\".\"discount\"", "\"events\".\"person_id\""),
+				renderRootSelects(result).subList(0, 3));
+		final String sql = render(result.getGroupBy().select());
+		final String zero = "coalesce((\"preprocessing\".\"amount\" * 0), (\"preprocessing\".\"discount\" * 0))";
+		assertTrue(sql.contains("case when \"preprocessing\".\"event-count-row-number\" = 1 then"), sql);
+		assertTrue(sql.contains("coalesce(\"preprocessing\".\"amount\", " + zero + ") - coalesce(\"preprocessing\".\"discount\", " + zero + ")"), sql);
 	}
 
 	@Test
@@ -261,14 +263,17 @@ class ResolvedAggregationConverterTest {
 	}
 
 	@Test
-	void shouldIgnoreDurationDistinctKeysLikeExistingBackend() {
-		CommonAggregationSelect<?> result = converter.convert(
-				new DurationSumAggregation(new DateColumns.Pair(START, END), List.of(PERSON)), CONTEXT);
-		assertEquals(List.of(
-				"coalesce(\"events\".\"start_date\", \"minimum_date\") as \"event-count_start\"",
-				"coalesce(add_days(\"events\".\"end_date\", 1), \"maximum_date\") as \"event-count_end\""
-		), renderRootSelects(result));
-		assertEquals("event-count-interval_packing_selects", result.getAdditionalPredecessor().orElseThrow().getCteName());
+	void shouldDeduplicateDurationInputsBeforePackingIntervals() {
+		final CommonAggregationSelect<?> result = converter.convert(
+				new DurationSumAggregation(new DateColumns.Pair(START, END), List.of(PERSON, AMOUNT)), CONTEXT);
+		final String rowNumber = renderRootSelects(result).getLast();
+		assertTrue(rowNumber.contains("partition by \"events\".\"id\", \"events\".\"person_id\", \"events\".\"amount\""), rowNumber);
+
+		final QueryStep sum = result.getAdditionalPredecessor().orElseThrow();
+		final QueryStep previousEnd = sum.getPredecessors().getFirst().getPredecessors().getFirst().getPredecessors().getFirst();
+		final String conditions = DSL.using(SQLDialect.POSTGRES).renderInlined(DSL.and(previousEnd.getConditions()));
+		assertTrue(conditions.contains("\"preprocessing\".\"event-count-row-number\" = 1"), conditions);
+		assertTrue(conditions.contains("\"preprocessing\".\"person_id\" is not null or \"preprocessing\".\"amount\" is not null"), conditions);
 	}
 
 	@Test

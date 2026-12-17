@@ -111,8 +111,8 @@ public class SumSelect extends Select {
 	}
 
 	@Override
-	public ResultSetProcessor.Reader<Integer> createResultSetReader(ResultSetProcessor processor) {
-		return processor::getInteger;
+	public ResultSetProcessor.Reader<?> createResultSetReader(ResultSetProcessor processor) {
+		return ResultSetProcessor.readerForType(getResultType(), processor);
 	}
 
 	@Override
