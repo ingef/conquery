@@ -1,6 +1,8 @@
 package com.bakdata.conquery.sql.conversion.dialect;
 
-import com.bakdata.conquery.models.config.ConqueryConfig;
+import java.time.LocalDate;
+import java.util.function.Function;
+
 import com.bakdata.conquery.models.config.Dialect;
 import com.bakdata.conquery.models.datasets.MajorTypeId;
 import com.bakdata.conquery.sql.execution.ResultSetProcessor;
@@ -22,7 +24,7 @@ public interface DialectBundle {
 
 	SqlFunctionProvider getFunctionProvider();
 
-	ResultSetProcessor getResultSetProcessor(ConqueryConfig config);
+	ResultSetProcessor getResultSetProcessor(Function<String, LocalDate> dateParser);
 
 	Dialect getDialect();
 

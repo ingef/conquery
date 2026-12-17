@@ -2,6 +2,7 @@ package com.bakdata.conquery.sql.execution;
 
 import java.io.StringReader;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -10,18 +11,13 @@ import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
-import com.bakdata.conquery.models.common.CDate;
-import com.bakdata.conquery.models.common.daterange.CDateRange;
-import com.bakdata.conquery.util.DateReader;
-import com.google.common.base.Preconditions;
-import com.google.common.base.Strings;
 import lombok.Data;
 import lombok.RequiredArgsConstructor;
 
 @Data
 @RequiredArgsConstructor
 public class DefaultCDateSetParser implements SqlCDateSetParser {
-	private final DateReader dateReader;
+	private final DateTimeFormatter dateFormat;
 
 	private final String dateSetSep;
 	private final String dateRangeSep;
@@ -36,13 +32,10 @@ public class DefaultCDateSetParser implements SqlCDateSetParser {
 	private final String dateSetEnd;
 	private final String emptyDateSet;
 
-	//TODO clean this up and use provided dateReader instead of Date.valueOf
-	//TODO can probably be unified with Hana implementation by supplying separators as fields
-
 	@Override
 	public List<List<Integer>> toEpochDayRangeList(String multiDateRange) {
 
-		if (Strings.isNullOrEmpty(multiDateRange) || emptyDateSet.equals(multiDateRange)) {
+		if (multiDateRange == null || multiDateRange.isEmpty() || emptyDateSet.equals(multiDateRange)) {
 			return Collections.emptyList();
 		}
 
@@ -76,7 +69,9 @@ public class DefaultCDateSetParser implements SqlCDateSetParser {
 
 		String[] dates = daterange.split(dateRangeSep);
 
-		Preconditions.checkArgument(dates.length == 2, "Dateranges must have a start and end.");
+		if (dates.length != 2) {
+			throw new IllegalArgumentException("Dateranges must have a start and end.");
+		}
 
 		return tupleFromStrings(dates[0].substring(1), dates[1]);
 	}
@@ -86,21 +81,20 @@ public class DefaultCDateSetParser implements SqlCDateSetParser {
 		int startDate;
 
 		if (begin.equals(dateRangeMinValue)) {
-			startDate = CDateRange.NEGATIVE_INFINITY;
+			startDate = Integer.MIN_VALUE;
 		}
 		else {
-			startDate = CDate.ofLocalDate(dateReader.parseToLocalDate(begin));
+			startDate = Math.toIntExact(LocalDate.parse(begin, dateFormat).toEpochDay());
 		}
 
 		String endDateExpression = end.substring(0, end.length() - 1);
 		int endDate;
 
 		if (endDateExpression.equals(dateRangeMaxValue)) {
-			endDate = CDateRange.POSITIVE_INFINITY;
+			endDate = Integer.MAX_VALUE;
 		}
 		else {
-			LocalDate dateValue = dateReader.parseToLocalDate(endDateExpression);
-			endDate = CDate.ofLocalDate(dateValue);
+			endDate = Math.toIntExact(LocalDate.parse(endDateExpression, dateFormat).toEpochDay());
 			if (end.endsWith(dateRangeEndExclusive)) {
 				endDate -= 1;
 			}

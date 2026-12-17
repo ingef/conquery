@@ -4,19 +4,17 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
-import com.bakdata.conquery.models.config.ConqueryConfig;
-import com.bakdata.conquery.util.DateReader;
 import lombok.RequiredArgsConstructor;
-import org.apache.logging.log4j.util.Strings;
 
 @RequiredArgsConstructor
 public class DefaultResultSetProcessor implements ResultSetProcessor {
 
-	protected final ConqueryConfig config;
+	private final Function<String, LocalDate> dateParser;
 	protected final SqlCDateSetParser dateSetParser;
 
 	/**
@@ -67,8 +65,7 @@ public class DefaultResultSetProcessor implements ResultSetProcessor {
 		if (dateString == null) {
 			return null;
 		}
-		DateReader dateReader = config.getLocale().getDateReader();
-		return (int) dateReader.parseToLocalDate(dateString).toEpochDay();
+		return (int) dateParser.apply(dateString).toEpochDay();
 	}
 
 	@Override
@@ -117,7 +114,7 @@ public class DefaultResultSetProcessor implements ResultSetProcessor {
 	}
 
 	private Number parseWithDateReader(String string) {
-		return config.getLocale().getDateReader().parseToLocalDate(string).toEpochDay();
+		return dateParser.apply(string).toEpochDay();
 	}
 
 	private <T> List<T> list(ResultSet resultSet, int columnIndex, Function<String, T> parseFunction) throws SQLException {
@@ -127,7 +124,7 @@ public class DefaultResultSetProcessor implements ResultSetProcessor {
 		}
 
 		List<T> result = Arrays.stream(arrayExpression.split(String.valueOf(UNIT_SEPARATOR)))
-							   .filter(Strings::isNotBlank)
+							   .filter(value -> !value.isBlank())
 							   .map(parseFunction)
 							   .toList();
 		return result.isEmpty() ? null : result;

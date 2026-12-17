@@ -6,23 +6,24 @@ import static org.jooq.impl.DSL.*;
 import java.sql.Date;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.function.Function;
 
-import com.bakdata.conquery.models.common.daterange.CDateRange;
-import com.bakdata.conquery.models.datasets.Column;
-import com.bakdata.conquery.models.datasets.concepts.DaterangeSelectOrFilter;
-import com.bakdata.conquery.models.datasets.concepts.ValidityDate;
 import com.bakdata.conquery.sql.conversion.dialect.SqlFunctionProvider;
+import com.bakdata.conquery.sql.mapping.ConceptIdMappingTable;
+import com.bakdata.conquery.sql.model.range.DateRange;
+import com.bakdata.conquery.sql.model.schema.ResolvedValidityDate;
 import com.bakdata.conquery.sql.translate.ir.QueryStep;
 import com.bakdata.conquery.sql.translate.ir.select.ColumnDateRange;
-import org.jetbrains.annotations.NotNull;
 import org.jooq.Condition;
+import org.jooq.DSLContext;
 import org.jooq.Field;
+import org.jooq.InsertValuesStepN;
 import org.jooq.OrderField;
 import org.jooq.Record;
+import org.jooq.RowN;
 import org.jooq.SortField;
 import org.jooq.Table;
 import org.jooq.impl.DSL;
@@ -37,6 +38,29 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 	private static final String ANY_CHAR_REGEX = ".*";
 	private static final String NOP_TABLE = "DUMMY";
 	private final Field<Date> unixEpoch = toDateField("1970-01-01");
+
+	/** HANA requires a separate VALUES statement per mapping row. */
+	@Override
+	public void insertMappings(DSLContext dslContext, Table<Record> table, List<Field<?>> fields, List<RowN> rows) {
+		final List<InsertValuesStepN<?>> inserts = new ArrayList<>(rows.size());
+		for (final RowN row : rows) {
+			inserts.add(dslContext.insertInto(table, fields).values(row));
+		}
+		dslContext.batch(inserts).execute();
+	}
+
+	@Override
+	public void createIndexes(DSLContext dslContext, ConceptIdMappingTable mapping) {
+		final String indexToken = Integer.toUnsignedString(mapping.tableName().hashCode(), 16);
+		if (!mapping.keyFields().isEmpty()) {
+			dslContext.createIndex(name("cq_map_%s_keys".formatted(indexToken)))
+					.on(mapping.table(), mapping.keyFields().stream().map(Field::sortDefault).toList())
+					.execute();
+		}
+		dslContext.createIndex(name("cq_map_%s_id".formatted(indexToken)))
+				.on(mapping.table(), mapping.resolvedId().sortDefault())
+				.execute();
+	}
 
 	@Override
 	public String getAnyCharRegex() {
@@ -57,25 +81,18 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 	}
 
 	@Override
-	public ColumnDateRange forCDateRange(CDateRange daterange) {
+	public ColumnDateRange forCDateRange(DateRange daterange) {
 
-		String startDateExpression = MIN_DATE_VALUE;
-		String endDateExpression = MAX_DATE_VALUE;
-
-		if (daterange.hasLowerBound()) {
-			startDateExpression = daterange.getMin().toString();
-		}
-		if (daterange.hasUpperBound()) {
-			// end date is expected to be handled as exclusive, but if it's already the maximum date, we can't add +1 day
-			if (Objects.equals(daterange.getMax(), LocalDate.ofEpochDay(CDateRange.POSITIVE_INFINITY))) {
+		final String start = daterange.minimum().map(LocalDate::toString).orElse(MIN_DATE_VALUE);
+		final String end = daterange.maximum().map(maximum -> {
+			if (maximum.toEpochDay() == Integer.MAX_VALUE) {
 				throw new UnsupportedOperationException(
 						"Given daterange has an upper bound of CDateRange.POSITIVE_INFINITY, which is not supported by ConQuery's HANA dialect.");
 			}
-			LocalDate exclusiveMaxDate = daterange.getMax().plusDays(1);
-			endDateExpression = exclusiveMaxDate.toString();
-		}
+			return maximum.plusDays(1).toString();
+		}).orElse(MAX_DATE_VALUE);
 
-		return ColumnDateRange.of(toDateField(startDateExpression), toDateField(endDateExpression));
+		return ColumnDateRange.of(toDateField(start), toDateField(end));
 	}
 
 	@Override
@@ -96,51 +113,10 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 
 
 	@Override
-    public ColumnDateRange forValidityDate(ValidityDate validityDate) {
-        return toColumnDateRange(validityDate);
-    }
-
-	@Override
     public <T> Field<T> anyValue(Field<T> field) {
         // Hana does not have any_value
         return DSL.min(field);
     }
-
-    private ColumnDateRange toColumnDateRange(ValidityDate validityDate) {
-
-		String tableName = validityDate.getConnector().resolveTableId().getTable();
-
-		Column startColumn;
-		Column endColumn;
-
-		// if no end column is present, the only existing column is both start and end of the date range
-		if (validityDate.isSingleColumnDaterange()) {
-			Column column = validityDate.getColumn().resolve();
-			startColumn = column;
-			endColumn = column;
-		} else {
-			startColumn = validityDate.getStartColumn().resolve();
-			endColumn = validityDate.getEndColumn().resolve();
-		}
-
-		return ofStartAndEnd(tableName, startColumn, endColumn);
-	}
-
-	private ColumnDateRange ofStartAndEnd(String tableName, Column startColumn, Column endColumn) {
-
-		Field<Date> rangeStart = coalesce(
-				field(name(tableName, startColumn.getName()), Date.class),
-				getMinDateExpression()
-		);
-		// when aggregating date ranges, we want to treat the last day of the range as excluded,
-		// so when using the date value of the end column, we add +1 day as end of the date range
-		Field<Date> rangeEnd = coalesce(
-				addDays(field(name(tableName, endColumn.getName()), Date.class), inline(1)),
-				getMaxDateExpression()
-		);
-
-		return ColumnDateRange.of(rangeStart, rangeEnd);
-	}
 
 	@Override
 	public Field<Date> addDays(Field<Date> dateColumn, Field<Integer> amountOfDays) {
@@ -154,10 +130,10 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 
 
 	@Override
-	public ColumnDateRange forValidityDate(ValidityDate validityDate, CDateRange dateRestriction) {
+	public ColumnDateRange forValidityDate(ResolvedValidityDate validityDate, DateRange dateRestriction) {
 
-		ColumnDateRange validityDateRange = toColumnDateRange(validityDate);
-		ColumnDateRange restriction = toColumnDateRange(dateRestriction);
+		final ColumnDateRange validityDateRange = forValidityDate(validityDate);
+		final ColumnDateRange restriction = toColumnDateRange(dateRestriction);
 
 		Field<Date> lowerBound = when(validityDateRange.getStart().lessThan(restriction.getStart()), restriction.getStart())
 				.otherwise(validityDateRange.getStart());
@@ -170,23 +146,14 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 		return ColumnDateRange.of(lowerBound, upperBound);
 	}
 
-	private ColumnDateRange toColumnDateRange(CDateRange dateRestriction) {
+	private ColumnDateRange toColumnDateRange(DateRange dateRestriction) {
 
-		String startDateExpression = MIN_DATE_VALUE;
-		String endDateExpression = MAX_DATE_VALUE;
-
-		if (dateRestriction.hasLowerBound()) {
-			startDateExpression = dateRestriction.getMin().toString();
-		}
-		if (dateRestriction.hasUpperBound()) {
-			endDateExpression = dateRestriction.getMax().toString();
-		}
-
-		return ColumnDateRange.of(toDateField(startDateExpression), toDateField(endDateExpression));
+		final String start = dateRestriction.minimum().map(LocalDate::toString).orElse(MIN_DATE_VALUE);
+		final String end = dateRestriction.maximum().map(LocalDate::toString).orElse(MAX_DATE_VALUE);
+		return ColumnDateRange.of(toDateField(start), toDateField(end));
 	}
 
 
-	@NotNull
 	@Override
 	public Collection<? extends OrderField<?>> orderByValidityDates(
 			Function<Field<?>, ? extends SortField<?>> ordering,
@@ -206,17 +173,6 @@ public class HanaSqlFunctionProvider implements SqlFunctionProvider {
 	@Override
 	public Field<Date> getMaxDateExpression() {
 		return toDateField(MAX_DATE_VALUE);
-	}
-
-	@Override
-	public ColumnDateRange forArbitraryDateRange(DaterangeSelectOrFilter daterangeSelectOrFilter) {
-		String tableName = daterangeSelectOrFilter.getTable().getName();
-		if (daterangeSelectOrFilter.isSingleColumnDaterange()) {
-			Column column = daterangeSelectOrFilter.getColumn().resolve();
-			return ofStartAndEnd(tableName, column, column);
-		} else {
-			return ofStartAndEnd(tableName, daterangeSelectOrFilter.getStartColumn().resolve(), daterangeSelectOrFilter.getEndColumn().resolve());
-		}
 	}
 
 	@Override

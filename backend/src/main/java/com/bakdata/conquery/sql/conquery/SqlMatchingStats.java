@@ -24,6 +24,7 @@ import com.bakdata.conquery.sql.mapping.ConceptIdMappingTable;
 import com.bakdata.conquery.sql.mapping.ConceptIdMappingTableManager;
 import com.bakdata.conquery.util.TablePrimaryColumnUtil;
 import com.google.common.base.Stopwatch;
+import lombok.*;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
 import org.jetbrains.annotations.NotNull;
@@ -53,6 +54,28 @@ public class SqlMatchingStats {
     private final int matchingStatsWorkers;
     private final int matchingStatsRetries;
     private final boolean reuseExistingConceptIdTables;
+
+    @Getter(AccessLevel.NONE)
+    @EqualsAndHashCode.Exclude
+    @ToString.Exclude
+    private final ConceptIdMappingTableManager tableManager;
+
+    public SqlMatchingStats(
+            SqlExecutionService executionService,
+            SqlFunctionProvider functionProvider,
+            String defaultPrimaryColumn,
+            int matchingStatsWorkers,
+            int matchingStatsRetries,
+            boolean reuseExistingConceptIdTables
+    ) {
+        this.executionService = executionService;
+        this.functionProvider = functionProvider;
+        this.defaultPrimaryColumn = defaultPrimaryColumn;
+        this.matchingStatsWorkers = matchingStatsWorkers;
+        this.matchingStatsRetries = matchingStatsRetries;
+        this.reuseExistingConceptIdTables = reuseExistingConceptIdTables;
+        this.tableManager = new ConceptIdMappingTableManager(functionProvider);
+    }
 
     private static void assignStatsToPath(
             ConceptElement<?> element,
@@ -93,12 +116,11 @@ public class SqlMatchingStats {
     public void createConceptIdJoinTable(TreeConcept concept) {
         final DSLContext dslContext = withMetadata(concept.getId());
         final ConceptIdMappingTable mapping = new ConceptIdMapping(concept, functionProvider).mappingTable();
-        final ConceptIdMappingTableManager tableManager = new ConceptIdMappingTableManager(dslContext);
         if (!reuseExistingConceptIdTables) {
-            tableManager.recreate(mapping);
+            tableManager.recreate(dslContext, mapping);
         }
         else if (!reuseExistingConceptIdJoinTable(mapping, dslContext)) {
-            tableManager.create(mapping);
+            tableManager.create(dslContext, mapping);
         }
     }
 
@@ -324,7 +346,7 @@ public class SqlMatchingStats {
         }
 
         log.debug("Trying to delete id-table {}", tableName);
-        new ConceptIdMappingTableManager(dslContext).delete(tableName);
+        tableManager.delete(dslContext, tableName);
     }
 
     private DSLContext withMetadata(ConceptId concept) {
