@@ -9,15 +9,18 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Stream;
 
 import com.bakdata.conquery.io.cps.CPSType;
 import com.bakdata.conquery.io.jackson.Jackson;
+import com.bakdata.conquery.io.mina.jackson.AsyncJacksonProtocolFilter;
 import com.bakdata.conquery.models.config.ClusterConfig;
 import com.bakdata.conquery.models.identifiable.ids.specific.DatasetId;
 import com.bakdata.conquery.models.identifiable.ids.specific.WorkerId;
@@ -33,9 +36,13 @@ import lombok.RequiredArgsConstructor;
 import lombok.ToString;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.RandomStringUtils;
+import org.apache.mina.core.buffer.IoBuffer;
+import org.apache.mina.core.filterchain.IoFilterChain;
 import org.apache.mina.core.future.ConnectFuture;
 import org.apache.mina.core.future.WriteFuture;
 import org.apache.mina.core.service.IoHandlerAdapter;
+import org.apache.mina.core.session.AttributeKey;
+import org.apache.mina.core.session.DummySession;
 import org.apache.mina.core.session.IoSession;
 import org.apache.mina.transport.socket.nio.NioSocketAcceptor;
 import org.apache.mina.transport.socket.nio.NioSocketConnector;
@@ -46,6 +53,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 @Slf4j
 public class MinaStackTest {
@@ -320,75 +328,60 @@ public class MinaStackTest {
 		}
 	}
 
-	/**
-	 * Transmit messages that force spilling.
-	 *
-	 * @implNote Even with a relatively well tuned test, the rate of spilling is less than 1%.
-	 */
-	@Test
-	void edgeBufferingTest() {
-		final int totalMessages = 5000;
-		// 64Kibi is the max size of a buffer ON MY MACHINE.
-		// 57 is number of bytes in an empty TestMessage.
-		// 7+2 were tested to create the most edge-buffering. It's still well below 1% in this setup.
-		final int minMessageLength = toIntExact(DataSize.kibibytes(64).toBytes() - 7 - 57);
-		final int maxMessageLength = minMessageLength + 2;
+	@ParameterizedTest
+	@ValueSource(ints = {1, 2, 3})
+	void edgeBufferingTest(int prefixBytesInFirstBuffer) throws IOException, InterruptedException {
+		final TestMessage firstMessage = new TestMessage("spillBufferTest", "before the split prefix");
+		final TestMessage splitMessage = new TestMessage("spillBufferTest", "split prefix");
+		final TestMessage lastMessage = new TestMessage("spillBufferTest", "after the split prefix");
 
-		final ConcurrentLinkedQueue<NetworkMessage<?>> messagesWritten = new ConcurrentLinkedQueue<>();
+		final IoBuffer frames = IoBuffer.allocate(256).setAutoExpand(true);
+		writeFrame(frames, firstMessage);
+		final int splitPosition = frames.position() + prefixBytesInFirstBuffer;
+		writeFrame(frames, splitMessage);
+		writeFrame(frames, lastMessage);
+		frames.flip();
 
-		final NioSocketConnector client = CLUSTER_CONFIG.getClusterConnector(
-				OM,
-				new IoHandlerAdapter() {
-					@Override
-					public void sessionOpened(IoSession session) {
-						log.info("Session to {} established", session.getRemoteAddress());
-					}
-
-					@Override
-					public void messageSent(IoSession session, Object message) {
-						log.trace("Message written: {} bytes", ((TestMessage) message).data.getBytes().length);
-					}
-
-					@Override
-					public void exceptionCaught(IoSession session, Throwable cause) {
-						fail("Client caught an Exception", cause);
-					}
-				}, "Client"
-		);
-		try {
-
-			// Connect
-			final ConnectFuture connect = client.connect(SERVER.getLocalAddress());
-			connect.awaitUninterruptibly();
-			final IoSession clientSession = connect.getSession();
-
-			for (int i = 0; i < totalMessages; i++) {
-				final NetworkMessage<?> input = new TestMessage("spillBufferTest", RandomStringUtils.randomAscii(minMessageLength, maxMessageLength));
-
-				final WriteFuture writeFuture = clientSession.write(input);
-				writeFuture.addListener((f) -> {
-					if (!((WriteFuture) f).isWritten()) {
-						fail("Failed to write a message");
-					}
-					messagesWritten.add(input);
-				});
-				writeFuture.awaitUninterruptibly();
+		final BlockingQueue<Object> received = new LinkedBlockingQueue<>();
+		final DummySession session = new DummySession();
+		session.setHandler(new IoHandlerAdapter() {
+			@Override
+			public void messageReceived(IoSession session, Object message) {
+				received.add(message);
 			}
 
-			log.info("Waiting to receive all sent messages");
-			// Wait until all messages are received
-			await().atMost(10, TimeUnit.SECONDS)
-				   .alias(String.format("Send and received same amount of messages (%s < %s)", SERVER_RECEIVED_MESSAGES.size(), messagesWritten.size()))
-				   .until(() -> SERVER_RECEIVED_MESSAGES.size() >= messagesWritten.size());
+			@Override
+			public void exceptionCaught(IoSession session, Throwable cause) {
+				received.add(cause);
+			}
+		});
+		final IoFilterChain chain = session.getFilterChain();
+		chain.addLast("jackson", new AsyncJacksonProtocolFilter(OM, 256));
+		final AttributeKey spillBufferKey = new AttributeKey(AsyncJacksonProtocolFilter.class, "spill");
+		chain.fireSessionOpened();
+		try {
+			// End the first read partway through the next message's length prefix.
+			chain.fireMessageReceived(frames.getSlice(splitPosition));
+			final IoBuffer bufferedPrefix = (IoBuffer) session.getAttribute(spillBufferKey);
+			assertThat(bufferedPrefix).as("spill buffer after the first read").isNotNull();
+			assertThat(bufferedPrefix.position()).isEqualTo(prefixBytesInFirstBuffer);
 
-			// Check that the messages are correct
-			assertThat(SERVER_RECEIVED_MESSAGES).containsExactlyInAnyOrderElementsOf(messagesWritten);
+			chain.fireMessageReceived(frames);
+			assertThat(session.containsAttribute(spillBufferKey)).as("spill buffer after the second read").isFalse();
 
+			assertThat(received.poll(5, TimeUnit.SECONDS)).isEqualTo(firstMessage);
+			assertThat(received.poll(5, TimeUnit.SECONDS)).isEqualTo(splitMessage);
+			assertThat(received.poll(5, TimeUnit.SECONDS)).isEqualTo(lastMessage);
+			assertThat(received).isEmpty();
 		}
 		finally {
-			client.dispose();
+			chain.fireSessionClosed();
 		}
+	}
 
+	private static void writeFrame(IoBuffer buffer, NetworkMessage<?> message) throws IOException {
+		final byte[] payload = OM.writerFor(NetworkMessage.class).writeValueAsBytes(message);
+		buffer.putInt(payload.length).put(payload);
 	}
 
 	public static class TestNetworkMessageContext extends NetworkMessageContext<TestMessage> {

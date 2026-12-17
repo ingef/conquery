@@ -15,36 +15,28 @@ import org.junit.jupiter.api.Test;
 
 @Slf4j
 public class ProgressReporterTest {
-	private List<Integer> allOccurencesOf(String haystack, String needle) {
-		List<Integer> occurences = new ArrayList<>();
-		int lastIndex = 0;
-		while(lastIndex != -1) {
-			lastIndex = haystack.indexOf(needle,lastIndex);
-			if(lastIndex != -1){
-				occurences.add(lastIndex);
-				lastIndex += 1;
-			}
+	private static List<Integer> hourMarkerPositions(String estimate) {
+		final List<Integer> positions = new ArrayList<>();
+		for (int index = estimate.indexOf('h'); index >= 0; index = estimate.indexOf('h', index + 1)) {
+			positions.add(index);
 		}
-		return occurences;
+		return positions;
 	}
 
 	@Test
-	public void alignmentTest() throws InterruptedException {
-		ProgressReporterImpl pr = (ProgressReporterImpl)ProgressReporter.createWaiting();
-		Thread.sleep(2_000);
+	public void alignmentTest() {
+		final long maxProgress = 100;
+		final long waitedMillis = 2_000;
+		final String initialEstimate = ProgressReporterUtil.buildProgressReportString(false, 1, maxProgress, 0, waitedMillis);
+		final List<Integer> initialHourPositions = hourMarkerPositions(initialEstimate);
+		assertThat(initialHourPositions).hasSize(2);
 
-		pr.start();
-		pr.setMax(100);
-		pr.report(1);
-
-		List<Integer> occurenceOfHour = allOccurencesOf(pr.getEstimate(), "h");
-
-		for (int i = 0; i < 10; i++) {
-			pr.report(1);
-			Thread.sleep(100);
-			assertThat(occurenceOfHour).isEqualTo(allOccurencesOf(pr.getEstimate(), "h"));
+		for (int tick = 1; tick <= 10; tick++) {
+			final long elapsedMillis = tick * 100L;
+			final String estimate = ProgressReporterUtil.buildProgressReportString(false, 1 + tick, maxProgress, elapsedMillis, waitedMillis);
+			assertThat(estimate).isNotEqualTo(initialEstimate);
+			assertThat(hourMarkerPositions(estimate)).isEqualTo(initialHourPositions);
 		}
-
 	}
 
 	@Test
