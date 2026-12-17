@@ -1,4 +1,5 @@
 import type {
+  DateRangeT,
   DateRestrictionNodeT,
   FilterConfigT,
   FilterT,
@@ -137,6 +138,12 @@ const mergeFiltersFromSavedConcept = (
 
     if (!matchingFilter) {
       return savedFilter;
+    }
+
+    if (savedFilter.type === "DATE_RANGE") {
+      return matchingFilter.type === "DATE_RANGE"
+        ? { ...savedFilter, value: matchingFilter.value as DateRangeT }
+        : savedFilter;
     }
 
     if (isRangeFilterConfig(matchingFilter)) {

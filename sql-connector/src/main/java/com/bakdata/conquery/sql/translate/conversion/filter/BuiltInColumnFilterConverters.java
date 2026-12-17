@@ -28,6 +28,7 @@ class BuiltInColumnFilterConverters {
 		return List.of(
 				converter(BuiltInFilters.StringValues.class, BuiltInColumnFilterConverters::convertStringValues),
 				converter(BuiltInFilters.NumericColumnRange.class, BuiltInColumnFilterConverters::convertNumericRange),
+				converter(BuiltInFilters.DateIntersection.class, (filter, context) -> eventFilter(Conditions.dateIntersection(filter.dates(), filter.range()))),
 				converter(BuiltInFilters.DateDistanceRange.class, BuiltInColumnFilterConverters::convertDateDistanceRange),
 				converter(BuiltInFilters.Flags.class, BuiltInColumnFilterConverters::convertFlags)
 		);

@@ -2,6 +2,7 @@ import type {
   BigMultiSelectFilterT,
   ConceptIdT,
   DateColumnT,
+  DateRangeFilterT,
   DateRangeT,
   InfoT,
   MultiSelectFilterT,
@@ -31,6 +32,7 @@ export interface SelectFilterWithValueType extends SelectFilterT {
 }
 
 export type FilterWithValueType =
+  | DateRangeFilterT
   | SelectFilterWithValueType
   | MultiSelectFilterWithValueType
   | BigMultiSelectFilterWithValueType

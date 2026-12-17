@@ -1,0 +1,28 @@
+{
+  "type": "FILTER_TEST",
+  "label": "Date interval intersection",
+  "expectedCsv": "tests/filter/DATE/expected.csv",
+  "content": {
+    "tables": {
+      "csv": "tests/filter/DATE/content.csv",
+      "primaryColumn": { "name": "pid", "type": "STRING" },
+      "columns": [
+        { "name": "start_date", "type": "DATE" },
+        { "name": "end_date", "type": "DATE" },
+        { "name": "valid_on", "type": "DATE" }
+      ]
+    }
+  },
+  "connector": {
+    "validityDates": { "label": "Validity", "column": "table.valid_on" },
+    "filters": {
+      "type": "DATE_INTERSECT",
+      "startColumn": "table.start_date",
+      "endColumn": "table.end_date"
+    }
+  },
+  "filterValue": {
+    "type": "DATE_RANGE",
+    "value": { "min": "2020-01-01", "max": "2020-01-31" }
+  }
+}

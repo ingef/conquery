@@ -29,6 +29,7 @@ public final class ResolvedTableExportFilterConverter {
 	public Condition convert(ResolvedFilter filter, TranslatorDialect dialect) {
 		return switch (filter) {
 			case BuiltInFilters.StringValues values -> stringValues(values);
+			case BuiltInFilters.DateIntersection dates -> Conditions.dateIntersection(dates.dates(), dates.range());
 			case BuiltInFilters.NumericColumnRange range -> inclusive(
 					SchemaSql.field(range.column(), BigDecimal.class), range.range());
 			case BuiltInFilters.DateDistanceRange distance -> inclusive(
