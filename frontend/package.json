@@ -83,7 +83,7 @@
     "express-rate-limit": "^8.7.0",
     "helmet": "^8.3.0",
     "knip": "6.39.0",
-    "papaparse": "^5.7.0",
+    "papaparse": "^5.7.1",
     "storybook": "10.6.1",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.15",
